@@ -1,0 +1,22 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <!-- CrazyGames HTML5 SDK v3: must load before the game bundle. -->
+    <script src="https://sdk.crazygames.com/crazygames-sdk-v3.js"></script>
+    <meta
+      name="viewport"
+      content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover"
+    />
+    <meta name="theme-color" content="#2a1d12" />
+    <title>Inkwarden: Living Parchment</title>
+    <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%23F5EFE0'/%3E%3Cpath d='M6 22 Q16 4 26 20' stroke='%231C1917' stroke-width='4' fill='none' stroke-linecap='round'/%3E%3Cellipse cx='16' cy='19' rx='5' ry='6' fill='%23f59e0b' stroke='%231C1917' stroke-width='1.5'/%3E%3Ccircle cx='24' cy='9' r='2.5' fill='%23DC2626'/%3E%3C/svg%3E" />
+  </head>
+  <body>
+    <div id="stage">
+      <canvas id="game" width="1280" height="720"></canvas>
+      <div id="ui" class="ui-root"></div>
+    </div>
+    <script type="module" src="/src/main.ts"></script>
+  </body>
+</html>
