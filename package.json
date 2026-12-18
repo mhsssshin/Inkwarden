@@ -3,7 +3,7 @@
   "private": true,
   "version": "1.2.0",
   "type": "module",
-  "description": "Inkwarden: Living Parchment - freehand calligraphy ink-drawing action defense for CrazyGames (TypeScript + Vite + Canvas 2D)",
+  "description": "Inkwarden - freehand calligraphy ink-drawing action defense for CrazyGames (TypeScript + Vite + Canvas 2D)",
   "scripts": {
     "dev": "vite",
     "build": "tsc --noEmit && vite build",

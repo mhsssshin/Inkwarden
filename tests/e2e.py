@@ -1,4 +1,4 @@
-"""Automated end-to-end QA for Inkwarden: Living Parchment.
+"""Automated end-to-end QA for Inkwarden.
 
 Runs the production build (dist/) in Chrome across the CrazyGames QA viewports
 and exercises the full game: 1-click start, the reflect tutorial, sealing

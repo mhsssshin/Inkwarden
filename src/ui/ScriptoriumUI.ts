@@ -212,7 +212,6 @@ export class ScriptoriumUI {
       <div class="title-wrap">
         <div class="logo">
           <div class="logo-main">${g.t('title')}</div>
-          <div class="logo-sub">${g.t('subtitle')}</div>
         </div>
         <button class="btn btn-primary btn-play" data-act="play">${playLabel}</button>
         <div class="title-row">

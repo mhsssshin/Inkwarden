@@ -1,6 +1,5 @@
 const en = {
   title: 'INKWARDEN',
-  subtitle: 'Living Parchment',
   play: 'PLAY',
   continueCh: 'CONTINUE · CH. {n}',
   scriptorium: 'SCRIPTORIUM',
@@ -180,7 +179,6 @@ const en = {
 export type LocaleKey = keyof typeof en;
 
 const ko: Partial<Record<LocaleKey, string>> = {
-  subtitle: '살아있는 양피지',
   play: '플레이',
   continueCh: '이어하기 · CH. {n}',
   scriptorium: '서재',

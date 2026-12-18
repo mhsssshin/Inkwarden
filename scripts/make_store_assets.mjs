@@ -10,7 +10,7 @@ const only = process.argv[2] || 'all';
 const TOOL = {
   canvas: '#game', theme: 'light', font: 'Cinzel, Georgia, serif', fontLoad: '900 64px Cinzel',
   l1: 'INKWARDEN', l2: '', c1: '#1C1917', c2: '#B91C1C', glow: '#D97706',
-  tagline: 'LIVING PARCHMENT', tagColor: '#fbbf24', bitrate: 8e6, gameLogo: true, maxSeconds: 19.9,
+  tagline: '', tagColor: '#fbbf24', bitrate: 8e6, gameLogo: true, maxSeconds: 19.9,
 };
 const SAVE = `localStorage.setItem('inkwarden_save_v1', JSON.stringify({ version: 1, cleared: 14, gold: 0, muted: true, tutorialDone: true }))`;
 const K = 1.5; // 1920x1080 viewport / 1280x720 stage

@@ -1,4 +1,4 @@
-# Product Requirements Document (PRD): Inkwarden — Living Parchment
+# Product Requirements Document (PRD): Inkwarden
 
 **Document Purpose:** 기존 웹 게임(SF·슈터·퍼즐·물리 견인)과 완전히 다른 **실시간 프리핸드 서예 잉크 드로잉 액션 디펜스** 장르로, 데스크톱 마우스와 모바일 터치 모두에서 3초 만에 손맛을 전달하고 크레이지게임즈(CrazyGames) QA 독창성 심사와 수익화를 동시에 겨냥한 상세 개발 기획서입니다.  
 **Target Platform:** CrazyGames (Desktop Web & Mobile Web, 16:9 Responsive)  

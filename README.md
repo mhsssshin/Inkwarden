@@ -1,4 +1,4 @@
-# Inkwarden: Living Parchment
+# Inkwarden
 
 Freehand ink-drawing action defense for CrazyGames (HTML5, TypeScript + Canvas 2D, no runtime dependencies).
 Protect the Soul Lantern by painting **Obsidian** barriers that reflect shots and seal loops, **Ember** fuses that burn, and **Aether** lightning walls between mana crystals. 15 chapters, 3 bosses, Endless Scroll. Design document: [PRD.md](PRD.md).

@@ -516,13 +516,6 @@ button {
   text-shadow: 0 2px 0 rgba(217, 119, 6, 0.55), 0 0 26px rgba(250, 244, 230, 0.9);
 }
 
-.logo-sub {
-  margin-top: 8px;
-  font: 700 28px/1 var(--display);
-  letter-spacing: 0.32em;
-  color: var(--vermilion);
-}
-
 .btn-play {
   pointer-events: auto;
   min-width: 300px;
@@ -1194,12 +1187,6 @@ button {
   text-shadow: none;
   background: url('./assets/art/logo.webp') center / contain no-repeat;
   filter: drop-shadow(0 6px 10px rgba(40, 20, 5, 0.25));
-}
-
-.logo-sub {
-  margin-top: 2px;
-  color: #a5221a;
-  text-shadow: 0 1px 0 rgba(255, 248, 230, 0.9);
 }
 
 .controls-hint,
