@@ -4,6 +4,7 @@ import type { LocaleKey } from '../game/data/locales';
 import { BLESSING_COST, BRUSHES, REKINDLE_COST, UPGRADES, upgradeCost, type BrushId } from '../game/data/upgrades';
 import type { InkType } from '../game/types';
 import type { ParchmentRenderer } from './ParchmentRenderer';
+import { GUIDE_TABS, guideTab, type GuideTab } from './FieldGuide';
 
 const ICON = {
   soundOn:
@@ -16,11 +17,12 @@ const ICON = {
   leaf: '<svg class="ico-leaf" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2c6 5 6 13 0 20C6 15 6 7 12 2z" fill="#D97706" stroke="#92400e" stroke-width="1.4"/><path d="M12 5v15" stroke="#92400e" stroke-width="1.2"/></svg>',
   star: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2.5l2.9 6 6.6.9-4.8 4.6 1.2 6.5L12 17.4l-5.9 3.1 1.2-6.5L2.5 9.4l6.6-.9z" fill="currentColor"/></svg>',
   lock: '<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="5" y="10" width="14" height="11" rx="2" fill="currentColor"/><path d="M8 10V7a4 4 0 0 1 8 0v3" stroke="currentColor" stroke-width="2.2" fill="none"/></svg>',
+  book: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 4.5c3-1 5.5-.6 8 1.2 2.5-1.8 5-2.2 8-1.2v14.5c-3-1-5.5-.6-8 1.2-2.5-1.8-5-2.2-8-1.2z" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/><path d="M12 5.7v14.5" stroke="currentColor" stroke-width="2"/></svg>',
   skull:
     '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3c-4.4 0-8 3.2-8 7.5 0 2.5 1.2 4.3 3 5.4V19h10v-3.1c1.8-1.1 3-2.9 3-5.4C20 6.2 16.4 3 12 3z" fill="currentColor"/><circle cx="9" cy="11" r="2" fill="#F5EFE0"/><circle cx="15" cy="11" r="2" fill="#F5EFE0"/></svg>',
 };
 
-type Screen = 'title' | 'menu' | 'pause' | 'revive' | 'result' | 'none';
+type Screen = 'title' | 'menu' | 'pause' | 'revive' | 'result' | 'guide' | 'none';
 
 /**
  * DOM overlay UI: title, scriptorium (chapters / upgrades / brushes / blessing),
@@ -38,6 +40,8 @@ export class ScriptoriumUI {
   private adFailed = false;
   private menuChapter = 1;
   private resetArmed = 0;
+  private guideFrom: 'title' | 'pause' = 'title';
+  private guideTab: GuideTab = 'basics';
   private resultKind: 'clear' | 'defeat' | 'endless' | 'victory' = 'clear';
   renderer: ParchmentRenderer | null = null;
 
@@ -144,6 +148,11 @@ export class ScriptoriumUI {
     this.renderer?.showBanner(text, sub, color);
   }
 
+  bannerBusy(): boolean {
+    const b = this.renderer?.banner;
+    return !!b && b.t < b.dur - 0.3;
+  }
+
   private goldChip(): string {
     return `<div class="gold-chip">${ICON.leaf}<b>${this.game.save.data.gold}</b></div>`;
   }
@@ -208,6 +217,7 @@ export class ScriptoriumUI {
         <button class="btn btn-primary btn-play" data-act="play">${playLabel}</button>
         <div class="title-row">
           <button class="btn btn-ghost" data-act="menu">${g.t('scriptorium')}</button>
+          <button class="btn btn-ghost btn-guide" data-act="guide">${ICON.book}${g.t('howToPlay')}</button>
           <button class="btn btn-ghost ${d.cleared >= CHAPTER_COUNT ? '' : 'locked'}" data-act="endless" ${d.cleared >= CHAPTER_COUNT ? '' : 'disabled'} title="${g.t('endlessLocked')}">
             ${d.cleared >= CHAPTER_COUNT ? '' : ICON.lock}${g.t('endless')}
           </button>
@@ -327,6 +337,7 @@ export class ScriptoriumUI {
           ${tog('t-music', g.t('music'), d.musicOn)}
           ${tog('t-shake', g.t('shake'), d.shake)}
         </div>
+        <button class="btn btn-ghost btn-guide" data-act="guide-pause">${ICON.book}${g.t('howToPlay')}</button>
         <div class="row">
           <button class="btn btn-ghost" data-act="restart">${g.t('restart')}</button>
           <button class="btn btn-ghost" data-act="quit">${g.t('quit')}</button>
@@ -335,6 +346,36 @@ export class ScriptoriumUI {
       </div>`,
       'modal-screen',
     );
+  }
+
+  /** the field guide: how to defend and attack, the inks, every shade and boss */
+  showGuide(from: 'title' | 'pause', tab: GuideTab = this.guideTab): void {
+    const g = this.game;
+    this.guideFrom = from;
+    this.guideTab = tab;
+    const tabs = GUIDE_TABS.map(
+      (k) => `<button class="g-tab ${k === tab ? 'on' : ''}" data-act="gtab" data-tab="${k}">${g.t(`guide${k[0].toUpperCase()}${k.slice(1)}` as LocaleKey)}</button>`,
+    ).join('');
+    this.show(
+      'guide',
+      `<div class="panel menu-panel guide-panel">
+        <div class="menu-head">
+          <h2>${g.t('howToPlay')}</h2>
+          <nav class="g-tabs">${tabs}</nav>
+        </div>
+        <div class="g-body">${guideTab(g, tab)}</div>
+        <div class="menu-foot">
+          <p class="g-controls">${g.input?.lastType === 'touch' || matchMedia('(pointer: coarse)').matches ? g.t('controlsTouch') : g.t('controlsDesk')}</p>
+          <button class="btn btn-primary" data-act="guide-back">${g.t('back')}</button>
+        </div>
+      </div>`,
+      'menu-screen guide-screen',
+    );
+  }
+
+  private closeGuide(): void {
+    if (this.guideFrom === 'pause') this.showPause();
+    else this.showTitle();
   }
 
   hidePause(): void {
@@ -516,6 +557,18 @@ export class ScriptoriumUI {
         } else this.resetArmed = Date.now() + 3000;
         this.renderMenu();
         break;
+      case 'guide':
+        this.showGuide('title', 'basics');
+        break;
+      case 'guide-pause':
+        this.showGuide('pause', 'basics');
+        break;
+      case 'gtab':
+        this.showGuide(this.guideFrom, (b.dataset.tab as GuideTab) ?? 'basics');
+        break;
+      case 'guide-back':
+        this.closeGuide();
+        break;
       case 'resume':
         g.resume();
         break;
@@ -596,6 +649,14 @@ export class ScriptoriumUI {
   onKey(code: string): boolean {
     if (this.adBusy) return true;
     const g = this.game;
+    if (this.screen === 'guide') {
+      if (code === 'Escape' || code === 'KeyP' || code === 'Backspace') this.closeGuide();
+      else if (code === 'ArrowRight' || code === 'ArrowLeft') {
+        const i = GUIDE_TABS.indexOf(this.guideTab) + (code === 'ArrowRight' ? 1 : -1);
+        this.showGuide(this.guideFrom, GUIDE_TABS[(i + GUIDE_TABS.length) % GUIDE_TABS.length]);
+      }
+      return true;
+    }
     if (code === 'Escape' || code === 'KeyP') {
       if (g.state === 'playing') {
         g.pause();

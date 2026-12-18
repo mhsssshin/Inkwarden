@@ -125,6 +125,8 @@ def click(page, sel):
 
 def start(page, ch):
     page.evaluate(f'window.__ink.start({json.dumps(ch)})')
+    # scripted checks measure exact timings: no first-sighting slow motion (test_teaching covers it)
+    page.evaluate('window.__ink.game.debugNoSlowmo = true')
     page.wait_for_timeout(100)
 
 
@@ -871,12 +873,88 @@ def test_compliance(browser):
     ctx.close()
 
 
+def test_teaching(browser):
+    print('field guide, first-sighting callouts, one-time tips')
+    ctx, page, errors = new_page(browser)
+    check('title offers HOW TO PLAY', page.is_visible('[data-act="guide"]'))
+    click(page, '[data-act="guide"]')
+    check('guide opens from the title', page.is_visible('.guide-panel'))
+    check('guide has four tabs', page.locator('.g-tab').count() == 4)
+    check('basics explain defence and both attacks', page.locator('.g-basic').count() == 5)
+    for tab, n in [('inks', 3), ('shades', 6), ('bosses', 3)]:
+        click(page, f'[data-tab="{tab}"]')
+        check(f'guide tab {tab} lists {n} entries', page.locator('.g-card').count() == n, page.locator('.g-card').count())
+    click(page, '[data-tab="shades"]')
+    check('fresh save: every shade unmet in the guide', page.locator('.g-foe.is-unmet').count() == 6)
+    over = page.evaluate("(() => { const b = document.querySelector('.g-body'); return b.scrollHeight - b.clientHeight; })()")
+    check('guide content fits without scrolling at 1280x720', over <= 0, over)
+    page.keyboard.press('ArrowRight')
+    page.wait_for_timeout(120)
+    check('arrow keys switch guide tabs', page.locator('.g-tab.on').get_attribute('data-tab') == 'bosses')
+    page.keyboard.press('Escape')
+    page.wait_for_timeout(150)
+    check('Esc closes the guide back to the title', page.is_visible('.title-screen') and not page.is_visible('.guide-panel'))
+
+    # first sighting of a lancer in chapter 2: card + slow motion, once
+    page.evaluate('window.__ink.setCleared(1)')
+    page.evaluate('window.__ink.start(2)')
+    calm(page)
+    page.evaluate("window.__ink.spawn('lancer', 1050, 200)")
+    page.wait_for_timeout(200)
+    check('callout waits for the chapter banner', st(page)['callout'] is None)
+    page.wait_for_function("window.__ink.state().callout === 'lancer'", timeout=5000)
+    page.wait_for_timeout(250)
+    check('new shade gets slow motion while its card opens', st(page)['timeScale'] < 0.6, st(page)['timeScale'])
+    check('sighting is saved', 'lancer' in page.evaluate('window.__ink.game.save.data.seen'))
+    page.wait_for_timeout(6500)
+    check('callout closes by itself', st(page)['callout'] is None)
+    check('time runs normally again', st(page)['timeScale'] > 0.9)
+    page.evaluate("window.__ink.spawn('lancer', 1050, 500)")
+    page.wait_for_timeout(400)
+    check('a known shade gets no second card', st(page)['callout'] is None)
+
+    # bosses get their how-to card every fight
+    page.evaluate("() => { const g = window.__ink.game; g.enemies = []; g.spawnBoss('serpent'); }")
+    page.wait_for_function("window.__ink.state().callout === 'serpent'", timeout=6000)
+    check('boss fight shows how to hurt the boss', True)
+
+    # one-time tips
+    page.evaluate("() => { const g = window.__ink.game; g.enemies = []; g.shots = []; g.callout = null; g.hint = null; g.save.data.tips = []; }")
+    page.evaluate('window.__ink.hurt(5)')
+    page.wait_for_timeout(150)
+    check('first lantern hit explains how to defend', st(page)['hint'] == 'tipHurt', st(page)['hint'])
+    page.evaluate('window.__ink.game.hint = null')
+    page.evaluate('window.__ink.hurt(5)')
+    page.wait_for_timeout(150)
+    check('a tip is shown only once', st(page)['hint'] is None, st(page)['hint'])
+
+    # the guide from the pause menu returns to the pause menu
+    page.keyboard.press('KeyP')
+    page.wait_for_timeout(150)
+    click(page, '[data-act="guide-pause"]')
+    check('guide opens from pause', page.is_visible('.guide-panel'))
+    check('shades met are revealed in the guide', page.evaluate("document.querySelectorAll('.g-tab')[2].click(), document.querySelectorAll('.g-foe:not(.is-unmet)').length") >= 1)
+    click(page, '[data-act="guide-back"]')
+    check('guide BACK returns to the pause menu, still paused', page.is_visible('[data-act="resume"]') and st(page)['state'] == 'paused')
+    check('teaching: no console errors', not errors, errors[:3])
+    ctx.close()
+
+    # off CrazyGames the browser language is used
+    kctx = browser.new_context(viewport={'width': 1280, 'height': 720}, locale='ko-KR')
+    kp = kctx.new_page()
+    kp.route('**/sdk.crazygames.com/**', lambda r: r.fulfill(status=200, content_type='text/javascript', body=''))
+    kp.goto(f'http://127.0.0.1:{PORT}/?debug=1', wait_until='load')
+    kp.wait_for_function('window.__ink && window.__ink.ready === true', timeout=15000)
+    check('Korean browser without the SDK gets the Korean UI', kp.inner_text('[data-act="guide"]').strip() == '플레이 방법', kp.inner_text('[data-act="guide"]'))
+    kctx.close()
+
+
 def main():
     global PORT
     httpd, PORT = serve()
     with sync_playwright() as p:
         browser = p.chromium.launch(executable_path=os.environ.get('CHROME') or None, args=['--no-sandbox', '--lang=en-US', '--autoplay-policy=no-user-gesture-required'])
-        tests = [test_viewports, test_onboarding, test_ink_rules, test_ink_switching, test_mechanics, test_brushes, test_flow, test_pause, test_timing, test_sdk, test_saves, test_touch, test_compliance]
+        tests = [test_viewports, test_onboarding, test_ink_rules, test_ink_switching, test_mechanics, test_brushes, test_flow, test_pause, test_teaching, test_timing, test_sdk, test_saves, test_touch, test_compliance]
         only = sys.argv[1:]
         for t in tests:
             if only and t.__name__ not in only:

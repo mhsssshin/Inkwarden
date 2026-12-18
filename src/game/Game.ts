@@ -25,6 +25,8 @@ export interface UIHooks {
   showResult(kind: 'clear' | 'defeat' | 'endless' | 'victory'): void;
   refreshHud(): void;
   banner(text: string, sub?: string, color?: string): void;
+  /** a centre banner is on screen (callouts wait for it) */
+  bannerBusy(): boolean;
 }
 
 export interface Hint {
@@ -34,6 +36,19 @@ export interface Hint {
   t: number;
   dur: number;
 }
+
+/** a first-sighting card: who just arrived and how to beat it */
+export interface Callout {
+  key: PortraitKey;
+  boss: boolean;
+  target: Enemy | null;
+  t: number;
+  dur: number;
+}
+
+export type PortraitKey = EnemyKind | BossKind;
+
+export type TipKey = 'tipGnaw' | 'tipHurt' | 'tipInk' | 'tipPerfect';
 
 export interface RunStats {
   kills: number;
@@ -107,6 +122,10 @@ export class Game {
   /** true when a wave has had nothing left to spawn for a while: stragglers press in */
   lingering = false;
   hint: Hint | null = null;
+  callout: Callout | null = null;
+  private calloutQueue: Callout[] = [];
+  private tipQueue: TipKey[] = [];
+  private spawningBoss = false;
   run: RunStats = freshRun();
   lastResult: { reward: number; stars: number; newBest: boolean; kind: string; claimed: boolean } = {
     reward: 0,
@@ -124,6 +143,8 @@ export class Game {
   /** QA */
   debugHideHud = false;
   debugInvincible = false;
+  /** QA: keep scripted timing independent of first-sighting slow motion */
+  debugNoSlowmo = false;
 
   constructor(opts: { engine: Engine; audio: AudioManager; sdk: CrazyGamesAdapter; save: SaveManager }) {
     this.engine = opts.engine;
@@ -180,6 +201,9 @@ export class Game {
     this.time = 0;
     this.timeScale = 1;
     this.hint = null;
+    this.callout = null;
+    this.calloutQueue.length = 0;
+    this.tipQueue.length = 0;
     this.bossRef = null;
     this.bossIntro = 0;
     this.tutorialSealDone = false;
@@ -332,6 +356,7 @@ export class Game {
       this.fx.floatText(this.input?.x ?? VIEW_W / 2, (this.input?.y ?? 400) - 24, this.t('inkEmpty'), '#DC2626', 16);
     }
     this.inkFlash = 0.6;
+    if (!this.tutorial || this.director.waveIdx >= 2) this.tip('tipInk');
   }
 
   // ------------------------------------------------------------------ spawning
@@ -366,12 +391,15 @@ export class Game {
     };
     if (this.tutorial && kind === 'spitter' && this.director.waveIdx === 0) e.speed = 60;
     this.enemies.push(e);
+    if (!this.spawningBoss) this.meet(kind, e);
     return e;
   }
 
   spawnBoss(kind: BossKind, scale = 1): void {
     const def = BOSSES[kind];
+    this.spawningBoss = true;
     const e = this.spawnEnemy('wisp', VIEW_W / 2, -80);
+    this.spawningBoss = false;
     e.kind = 'boss';
     e.boss = kind;
     e.hp = e.maxHp = kind === 'serpent' ? def.hp : def.hp * scale;
@@ -402,6 +430,47 @@ export class Game {
     this.audio.play('boss');
     this.engine.shake(8, 0.6);
     this.ui?.banner(this.t(`boss_${kind}` as LocaleKey), this.t('bossIncoming'), '#DC2626');
+    this.meet(kind, e, true);
+  }
+
+  // ------------------------------------------------------------------ teaching
+  /** first sighting of a shade (or every boss fight): queue a card that says how to beat it */
+  meet(key: PortraitKey, target: Enemy, boss = false): void {
+    const seen = this.save.data.seen;
+    const first = !seen.includes(key);
+    if (first) {
+      seen.push(key);
+      this.save.save();
+    }
+    if (!first && !boss) return;
+    // the tutorial teaches wisps and spitters with its own hints
+    if (this.tutorial && (key === 'wisp' || key === 'spitter')) return;
+    if (this.calloutQueue.some((c) => c.key === key) || this.callout?.key === key) return;
+    this.calloutQueue.push({ key, boss, target, t: 0, dur: boss ? 7 : 6 });
+  }
+
+  /** a one-time tip, shown when no lesson is on screen */
+  tip(key: TipKey): void {
+    const tips = this.save.data.tips;
+    if (tips.includes(key) || this.tipQueue.includes(key)) return;
+    tips.push(key);
+    this.save.save();
+    this.tipQueue.push(key);
+  }
+
+  private updateTeaching(dt: number): void {
+    const c = this.callout;
+    if (c) {
+      c.t += dt;
+      if (c.target?.dead && c.t < c.dur - 0.6) c.target = null;
+      if (c.t > c.dur) this.callout = null;
+    }
+    if (!this.callout && this.calloutQueue.length && this.bossIntro <= 0.6 && !this.ui?.bannerBusy()) this.callout = this.calloutQueue.shift()!;
+    const h = this.hint;
+    if (this.tipQueue.length && (!h || (h.kind === 'text' && h.t > 2.5 && h.key.startsWith('tip')))) {
+      const key = this.tipQueue.shift()!;
+      this.hint = { key, sub: `${key}Sub` as LocaleKey, kind: 'text', t: 0, dur: 6 };
+    }
   }
 
   fireShot(x: number, y: number, tx: number, ty: number, speed: number, style: Shot['style'], fire: boolean): void {
@@ -528,6 +597,7 @@ export class Game {
     this.audio.play('hurt');
     this.fx.directional(this.lantern.x, this.lantern.y, fromX - this.lantern.x, fromY - this.lantern.y, '#DC2626', 10, 0.6, 260);
     if (n > 0) this.fx.floatText(this.lantern.x, this.lantern.y - 60, `-${Math.round(n)}`, '#DC2626', 20, 0.8);
+    if (n > 0) this.tip('tipHurt');
     if (this.lantern.hp <= 0) this.onLanternOut();
   }
 
@@ -629,17 +699,17 @@ export class Game {
     }
     // contextual teaching hints
     if (this.tutorial) {
-      if (idx === 0) this.hint = { key: 'hintReflect', kind: 'line', t: 0, dur: 999 };
+      if (idx === 0) this.hint = { key: 'hintReflect', sub: 'hintReflectSub', kind: 'line', t: 0, dur: 999 };
       else if (idx === 1) this.hint = { key: 'hintSeal', sub: 'hintSealSub', kind: 'circle', t: 0, dur: 999 };
-      else if (idx === 2) this.hint = { key: this.input?.lastType === 'touch' ? 'hintWipeTouch' : 'hintWipeDesk', kind: 'text', t: 0, dur: 5 };
+      else if (idx === 2) this.hint = { key: this.input?.lastType === 'touch' ? 'hintWipeTouch' : 'hintWipeDesk', sub: 'hintWipeSub', kind: 'text', t: 0, dur: 6 };
     } else if (!this.endless && idx === 0) {
       const c = CHAPTERS[this.chapterNum - 1];
       if (c.unlock === 'ember') {
-        this.hint = { key: 'hintEmber', kind: 'text', t: 0, dur: 7 };
+        this.hint = { key: 'hintEmber', sub: 'hintEmberSub', kind: 'text', t: 0, dur: 8 };
         this.selectInk(1);
         this.audio.play('unlock');
       } else if (c.unlock === 'aether') {
-        this.hint = { key: 'hintAether', kind: 'pylons', t: 0, dur: 9 };
+        this.hint = { key: 'hintAether', sub: 'hintAetherSub', kind: 'pylons', t: 0, dur: 10 };
         this.selectInk(2);
         this.audio.play('unlock');
       }
@@ -795,12 +865,15 @@ export class Game {
       this.hint.t += dt;
       if (this.hint.t > this.hint.dur) this.hint = null;
     }
+    this.updateTeaching(dt);
     // tutorial slow motion: the first shot hangs in the air until a line is drawn
     let want = 1;
     if (this.tutorial && this.director.waveIdx === 0 && this.hint?.kind === 'line') {
       const live = this.inks.liveCount(0) > 0 || this.inks.drawing;
       for (const s of this.shots) if (!s.friendly && !s.dead && s.x < 1000 && s.x > 820 && !live) want = 0.22;
     }
+    // a new shade gets a moment of slow motion so its card can be read
+    if (this.callout && !this.callout.boss && this.callout.t < 1.6 && !this.debugNoSlowmo) want = Math.min(want, 0.35);
     this.timeScale += (want - this.timeScale) * Math.min(1, dt * 8);
 
     // ink regeneration
@@ -881,6 +954,7 @@ export class Game {
           e.y = _c.y + ny * rr;
           e.blocked = true;
           sg.hp -= ENEMIES[e.kind as EnemyKind].gnaw * dt;
+          if (sg.hp < 0.5 * sg.maxHp) this.tip('tipGnaw');
           if (Math.random() < 0.08) this.fx.dropletBurst(_c.x, _c.y, 0, 1, 80);
         } else if (sg.ink === 1) {
           if (sg.burn >= 0 && d2 < (e.r + 22) ** 2) this.damageEnemy(e, 40 * dt, 'fire');
@@ -1109,7 +1183,10 @@ export class Game {
     this.engine.shake(1.5, 0.1);
     if (!wasFriendly) this.run.score += 15;
     if (perfect) this.onPerfect(_c.x, _c.y);
-    if (this.tutorial && this.director.waveIdx === 0 && this.hint?.kind === 'line') this.hint = null;
+    if (this.tutorial && this.director.waveIdx === 0 && this.hint?.kind === 'line') {
+      this.hint = null;
+      if (!perfect) this.tip('tipPerfect');
+    }
   }
 
   /** debug snapshot for QA automation */
@@ -1138,6 +1215,7 @@ export class Game {
       steps: this.engine.steps,
       boss: this.bossRef ? { kind: this.bossRef.boss, hp: this.bossRef.hp, max: this.bossRef.maxHp } : null,
       hint: this.hint?.key ?? null,
+      callout: this.callout?.key ?? null,
       timeScale: this.timeScale,
       cleared: this.save.data.cleared,
       blessing: this.blessing,

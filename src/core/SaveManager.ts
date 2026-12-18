@@ -21,6 +21,10 @@ export interface SaveData {
   shake: boolean;
   tutorialDone: boolean;
   plays: number;
+  /** shade and boss kinds met so far (drives the first-sighting callout and the field guide) */
+  seen: string[];
+  /** one-time tips already shown */
+  tips: string[];
 }
 
 function defaults(): SaveData {
@@ -39,6 +43,8 @@ function defaults(): SaveData {
     shake: true,
     tutorialDone: false,
     plays: 0,
+    seen: [],
+    tips: [],
   };
 }
 
@@ -58,6 +64,7 @@ export class SaveManager {
       const num = (v: unknown, def: number, max = Number.MAX_SAFE_INTEGER) =>
         typeof v === 'number' && Number.isFinite(v) ? Math.min(max, Math.max(0, Math.floor(v))) : def;
       const bool = (v: unknown, def: boolean) => (typeof v === 'boolean' ? v : def);
+      const strs = (v: unknown) => [...new Set((Array.isArray(v) ? v : []).filter((x): x is string => typeof x === 'string' && x.length < 24))].slice(0, 64);
       const lv = (p.levels && typeof p.levels === 'object' ? p.levels : {}) as Record<string, unknown>;
       const levels = { ...base.levels };
       for (const u of UPGRADES) levels[u.id] = num(lv[u.id], 0, u.max);
@@ -83,6 +90,8 @@ export class SaveManager {
         shake: bool(p.shake, true),
         tutorialDone: bool(p.tutorialDone, false),
         plays: num(p.plays, 0),
+        seen: strs(p.seen),
+        tips: strs(p.tips),
       };
     } catch (e) {
       console.warn('[Inkwarden] save data unreadable, starting fresh', e);

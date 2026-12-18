@@ -28,7 +28,8 @@ export class CrazyGamesAdapter {
   /** SDK available and initialized inside the CrazyGames frame. */
   available = false;
   adblock = false;
-  locale = 'en';
+  /** the SDK's locale on CrazyGames; elsewhere (own site, offline file) the browser's language */
+  locale = (typeof navigator !== 'undefined' && navigator.language) || 'en';
   private sdk: any = null;
   private sim: 'none' | 'mock' | 'blocked' | 'disabled' = 'none';
   private loading = false;
@@ -80,7 +81,7 @@ export class CrazyGamesAdapter {
     if (this.available) {
       try {
         const info = this.sdk.user?.systemInfo;
-        const loc = info?.locale ?? info?.countryCode ?? 'en';
+        const loc = info?.locale ?? info?.countryCode ?? this.locale;
         if (typeof loc === 'string' && loc.length) this.locale = loc;
       } catch {
         /* locale is optional */

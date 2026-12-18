@@ -2,7 +2,7 @@ import { TAU, VIEW_H, VIEW_W, clamp, seeded } from '../core/math';
 import type { Game } from '../game/Game';
 import { serpentNodes } from '../game/Enemies';
 import type { Enemy, Seg, Shot, Stroke } from '../game/types';
-import { SIGIL_BOX, art, spr } from './Art';
+import { SIGIL_BOX, art, portrait, spr } from './Art';
 
 export const FONT_DISPLAY = 'Cinzel, "Trajan Pro", Georgia, "Times New Roman", serif';
 export const FONT_BODY = '"Segoe UI", "Noto Sans", "Noto Sans KR", "Apple SD Gothic Neo", Arial, sans-serif';
@@ -27,6 +27,7 @@ interface Banner {
 export class ParchmentRenderer {
   private grain: CanvasPattern | null = null;
   banner: Banner | null = null;
+  private calloutY = 0;
   /** QA / store capture: hide HUD + hints */
   cinematic = false;
   /** store capture: draw a brush at the pointer so viewers see the strokes being painted */
@@ -79,6 +80,7 @@ export class ParchmentRenderer {
     ctx.restore();
     this.drawScreenFx();
     if (!this.cinematic && !g.debugHideHud && (g.state === 'playing' || g.state === 'paused' || g.state === 'revive')) this.drawHud();
+    if (!this.cinematic && !g.debugHideHud && (g.state === 'playing' || g.state === 'paused')) this.drawCallout();
     if (this.cursor && g.input) {
       ctx.save();
       ctx.translate(g.input.x, g.input.y);
@@ -928,11 +930,22 @@ export class ParchmentRenderer {
       x = 800;
       y = L.y - 150;
     } else if (h.kind === 'circle') y = L.y - 205;
-    else if (h.kind === 'text' || h.kind === 'pylons') y = 108;
+    else if (h.kind === 'text' || h.kind === 'pylons') {
+      y = 108;
+      // step aside for a first-sighting card on the left
+      if (g.callout) x = 790;
+    }
     ctx.save();
     ctx.globalAlpha = a;
     ctx.font = `700 ${h.kind === 'text' || h.kind === 'pylons' ? 22 : 30}px ${FONT_DISPLAY}`;
-    const w = ctx.measureText(text).width;
+    let w = ctx.measureText(text).width;
+    if (sub) {
+      ctx.save();
+      ctx.font = `600 18px ${FONT_BODY}`;
+      w = Math.max(w, ctx.measureText(sub).width);
+      ctx.restore();
+    }
+    x = clamp(x, w / 2 + 30, VIEW_W - w / 2 - 30);
     this.hudPanel(x - w / 2 - 18, y - 24, w + 36, sub ? 70 : 48);
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
@@ -943,6 +956,89 @@ export class ParchmentRenderer {
       ctx.fillStyle = '#57534e';
       ctx.fillText(sub, x, y + 28);
     }
+    ctx.restore();
+  }
+
+  // ================================================================ first-sighting card
+  /** "NEW SHADE": portrait, name and how to beat it, with a ring and leader line to the shade */
+  private drawCallout(): void {
+    const g = this.game;
+    const c = g.callout;
+    if (!c) return;
+    const ctx = this.ctx;
+    const a = clamp(c.t * 4, 0, 1) * clamp((c.dur - c.t) / 0.5, 0, 1);
+    const slide = (1 - clamp(c.t * 4, 0, 1)) * -30;
+    const x = 22 + slide;
+    const w = 420;
+    const h = 118;
+    // sit under the HP panel, or drop lower when the shade it points at is right there
+    const t0 = c.target;
+    if (c.t < 0.05 || this.calloutY === 0) this.calloutY = t0 && !t0.dead && t0.x < w + 80 && t0.y < 104 + h + 90 ? 452 : 104;
+    const y = this.calloutY;
+    const name = g.t((c.boss ? `boss_${c.key}` : `shade_${c.key}`) as never);
+    const tip = g.t(`c_${c.key}` as never);
+    ctx.save();
+    ctx.globalAlpha = a;
+    // ring + leader line to the shade it introduces
+    const e = c.target;
+    if (e && !e.dead && e.x > -40 && e.x < VIEW_W + 40 && e.y > -40 && e.y < VIEW_H + 40) {
+      const pulse = 0.5 + 0.5 * Math.sin(g.ambient * 7);
+      const r = e.r + 16 + pulse * 6;
+      ctx.strokeStyle = c.boss ? 'rgba(185,28,28,0.75)' : 'rgba(180,83,9,0.85)';
+      ctx.lineWidth = 3;
+      ctx.setLineDash([9, 7]);
+      ctx.lineDashOffset = -g.ambient * 30;
+      ctx.beginPath();
+      ctx.arc(e.x, e.y, r, 0, TAU);
+      ctx.stroke();
+      const sx = x + w;
+      const sy = y + h / 2;
+      const dx = e.x - sx;
+      const dy = e.y - sy;
+      const d = Math.hypot(dx, dy);
+      if (d > r + 30) {
+        ctx.globalAlpha = a * 0.6;
+        ctx.lineWidth = 2;
+        ctx.beginPath();
+        ctx.moveTo(sx, sy);
+        ctx.lineTo(e.x - (dx / d) * r, e.y - (dy / d) * r);
+        ctx.stroke();
+        ctx.globalAlpha = a;
+      }
+      ctx.setLineDash([]);
+    }
+    this.hudPanel(x, y, w, h, c.boss);
+    // portrait in an ink-wash roundel
+    const px = x + 62;
+    const py = y + h / 2;
+    const rg = ctx.createRadialGradient(px, py, 6, px, py, 50);
+    rg.addColorStop(0, 'rgba(255,248,230,0.95)');
+    rg.addColorStop(1, 'rgba(214,196,160,0.55)');
+    ctx.fillStyle = rg;
+    ctx.beginPath();
+    ctx.arc(px, py, 48, 0, TAU);
+    ctx.fill();
+    ctx.strokeStyle = c.boss ? VERMILION : 'rgba(180,120,30,0.8)';
+    ctx.lineWidth = 2;
+    ctx.stroke();
+    portrait(ctx, c.key, px, py, 84, Math.floor(g.ambient * 7) & 3);
+    // text
+    const tx = x + 124;
+    ctx.textAlign = 'left';
+    ctx.textBaseline = 'alphabetic';
+    ctx.font = `800 14px ${FONT_BODY}`;
+    ctx.fillStyle = c.boss ? VERMILION : '#B45309';
+    ctx.fillText(g.t(c.boss ? 'c_boss' : 'c_newShade'), tx, y + 28);
+    ctx.font = `700 25px ${FONT_DISPLAY}`;
+    ctx.fillStyle = INK;
+    ctx.fillText(name, tx, y + 57);
+    ctx.font = `600 16px ${FONT_BODY}`;
+    ctx.fillStyle = '#44403c';
+    const lines = wrapText(ctx, tip, w - 140);
+    lines.slice(0, 2).forEach((ln, i) => ctx.fillText(ln, tx, y + 82 + i * 21));
+    // time left
+    ctx.fillStyle = 'rgba(180,83,9,0.5)';
+    ctx.fillRect(x + 14, y + h - 7, (w - 28) * clamp(1 - c.t / c.dur, 0, 1), 2);
     ctx.restore();
   }
 
@@ -1229,4 +1325,21 @@ export function roundRect(ctx: CanvasRenderingContext2D, x: number, y: number, w
   ctx.arcTo(x, y + h, x, y, rr);
   ctx.arcTo(x, y, x + w, y, rr);
   ctx.closePath();
+}
+
+/** greedy word wrap (falls back to per-character for text without spaces) */
+function wrapText(ctx: CanvasRenderingContext2D, text: string, maxW: number): string[] {
+  const words = text.includes(' ') ? text.split(' ') : [...text];
+  const sep = text.includes(' ') ? ' ' : '';
+  const out: string[] = [];
+  let cur = '';
+  for (const w of words) {
+    const next = cur ? cur + sep + w : w;
+    if (ctx.measureText(next).width > maxW && cur) {
+      out.push(cur);
+      cur = w;
+    } else cur = next;
+  }
+  if (cur) out.push(cur);
+  return out;
 }
