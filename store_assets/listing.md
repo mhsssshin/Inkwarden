@@ -37,7 +37,7 @@ Drawing, Defense, Tower Defense, Physics, Strategy, Casual, Puzzle, Boss, Mobile
 Action (secondary: Casual)
 
 ## Orientation / devices
-Desktop and mobile. 16:9 stage (1280×720 logical) letterboxed on any screen; touch input is native.
+**Landscape** (submit the portal orientation as landscape: the 16:9 stage letterboxes to a 219 px strip on a 390×844 portrait phone, which is unplayable). Desktop and mobile. 16:9 stage (1280×720 logical) letterboxed on any screen; touch input is native.
 
 ## Submission settings to choose
 - Progress save: **Yes, using the Data module of the CrazyGames SDK** (enable the Data module in the developer portal). One JSON save under the key `inkwarden_save_v1` via `SDK.data` (localStorage fallback outside the portal): cleared chapters, stars, gold, upgrade levels, brushes, Endless best, settings. Corrupted or tampered saves are sanitized on load.
