@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 /**
- * Packages the built game into release/inkwarden-living-parchment-v1.0.0.zip.
+ * Packages the built game into release/inkwarden-living-parchment-v<version>.zip.
  * Run `npm run build` first; this script refuses to package a missing dist/.
  */
 import { createWriteStream, existsSync, mkdirSync, readdirSync, readFileSync, statSync } from 'node:fs';

@@ -10,7 +10,7 @@ const only = process.argv[2] || 'all';
 const TOOL = {
   canvas: '#game', theme: 'light', font: 'Cinzel, Georgia, serif', fontLoad: '900 64px Cinzel',
   l1: 'INKWARDEN', l2: '', c1: '#1C1917', c2: '#B91C1C', glow: '#D97706',
-  tagline: 'LIVING PARCHMENT', tagColor: '#fbbf24', bitrate: 8e6,
+  tagline: 'LIVING PARCHMENT', tagColor: '#fbbf24', bitrate: 8e6, gameLogo: true, maxSeconds: 19.9,
 };
 const SAVE = `localStorage.setItem('inkwarden_save_v1', JSON.stringify({ version: 1, cleared: 14, gold: 0, muted: true, tutorialDone: true }))`;
 const K = 1.5; // 1920x1080 viewport / 1280x720 stage
@@ -128,7 +128,7 @@ async function video(W, H, name) {
   await page.evaluate(() => window.__store.caption('DRAW TO REFLECT'));
   await sleep(page, 350);
   await stroke(page, seg(820, 215, 805, 495, 13), 14);
-  await sleep(page, 1500);
+  await sleep(page, 1300);
   await page.evaluate(() => window.__ink.killAll());
   // beat 2: seal a flock
   await page.evaluate(() => {
@@ -168,9 +168,9 @@ async function video(W, H, name) {
   await sleep(page, 700);
   const L = await page.evaluate(() => { const g = window.__ink.game; const m = g.bossRef; return [g.lantern.x, g.lantern.y, Math.atan2(m.y - g.lantern.y, m.x - g.lantern.x)]; });
   await stroke(page, Array.from({ length: 16 }, (_, i) => { const a = L[2] - 0.95 + i * 0.127; return [L[0] + Math.cos(a) * 120, L[1] + Math.sin(a) * 120]; }), 14);
-  await sleep(page, 1700);
+  await sleep(page, 1500);
   await page.evaluate(() => window.__ink.damageBoss(99999));
-  await sleep(page, 1300);
+  await sleep(page, 900);
   const file = await stopVideo(page, name);
   console.log('  probe', JSON.stringify(await probeVideo(browser, file)));
   await page.context().close();

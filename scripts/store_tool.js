@@ -46,7 +46,16 @@
       ctx.fillStyle = g; ctx.fillText(txt, cx, y);
       ctx.shadowBlur = 0;
     };
-    if (stacked || !o.l2) {
+    const painted = o.gameLogo && window.__ink && window.__ink.art && window.__ink.art.logo;
+    if (painted) {
+      // the game's own baked logo (gold leaf over a brush swash)
+      const img = window.__ink.art.logo;
+      const w = Math.min(maxW, size * 7.2);
+      const h = (w * img.height) / img.width;
+      ctx.shadowColor = 'rgba(60,35,10,0.35)'; ctx.shadowBlur = size * 0.2; ctx.shadowOffsetY = size * 0.05;
+      ctx.drawImage(img, cx - w / 2, cy - h / 2, w, h);
+      ctx.shadowBlur = 0; ctx.shadowOffsetY = 0;
+    } else if (stacked || !o.l2) {
       line(o.l1, cy - (o.l2 ? size * 0.55 : 0), size, o.c1, shade(o.c1), o.glow);
       if (o.l2) line(o.l2, cy + size * 0.55, size * 0.9, o.c2, shade(o.c2), o.c2);
     } else {
@@ -153,11 +162,14 @@
       }
       // intro cover + crossfade
       if (t < intro + 0.5) { ctx.globalAlpha = Math.max(0, Math.min(1, (intro + 0.5 - t) / 0.5)); ctx.drawImage(coverCv, 0, 0); ctx.globalAlpha = 1; }
+      // portal cap: start the fade back to the cover in time, and never run past maxSeconds
+      const cap = S.opt.maxSeconds || 1e9;
+      if (!st.outroAt && t >= cap - 0.95) st.outroAt = performance.now();
       // outro fade back to the cover
       if (st.outroAt) { const k = Math.min(1, (performance.now() - st.outroAt) / 600); ctx.globalAlpha = k; ctx.drawImage(coverCv, 0, 0); ctx.globalAlpha = 1; }
       // emit as many 30 fps frames as real time has advanced (duplicates if the page lagged)
       let emitted = 0;
-      while (st.next <= t * FPS) {
+      while (st.next <= t * FPS && st.next < cap * FPS) {
         if (emitted++) st.dups++;
         const vf = new VideoFrame(out, { timestamp: Math.round(st.next * 1e6 / FPS), duration: Math.round(1e6 / FPS) });
         enc.encode(vf, { keyFrame: st.next % (FPS * 2) === 0 });

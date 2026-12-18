@@ -9,6 +9,8 @@ npm install
 npm run dev        # http://localhost:5173
 npm run build      # type-check + production build to dist/
 npm run package    # zip dist/ to release/inkwarden-living-parchment-v<version>.zip (upload this)
+npm run local      # after a build: release/inkwarden-local.html, the whole game in one file (double-click, no SDK)
+npm run art        # repaint src/assets/art/*.webp and src/ui/atlas.ts (needs Chrome with WebGL2)
 ```
 URL options: `?lang=ko`, `?ads=mock|blocked|disabled`, `?debug=1` (exposes `window.__ink` QA hooks).
 
@@ -20,6 +22,13 @@ Drag to draw · 1/2/3 or wheel to switch ink · right click / Space to wipe · P
 - `src/sdk` — CrazyGames SDK v3 adapter (lifecycle, ads, data, adblock, locale)
 - `src/game` — ink geometry and system, enemies and bosses, combat director, game state, data tables
 - `src/ui` — canvas renderer (parchment, strokes, HUD) and DOM menus (Scriptorium, pause, results)
+
+## Art
+All characters, the lantern, crystals, shots, ink splats, the parchment landscape, the sigil and the logo are
+painted by GLSL shaders in `scripts/art/` (sumi-e ink wash: pooled wet edges, mottled washes, paper bleed, gloss,
+gold leaf) and baked into one sprite atlas plus three sheets (about 0.75 MB of WebP). Creatures have four "boil"
+frames each. The game itself only draws the baked images with Canvas 2D. `npm run art -- wisp lantern` previews
+single sprites in `.art-preview/` without touching the game files.
 
 ## Tests
 End-to-end tests drive the production build in the installed Chrome (no browser download):

@@ -2,6 +2,7 @@ import { TAU, VIEW_H, VIEW_W, clamp, seeded } from '../core/math';
 import type { Game } from '../game/Game';
 import { serpentNodes } from '../game/Enemies';
 import type { Enemy, Seg, Shot, Stroke } from '../game/types';
+import { SIGIL_BOX, art, spr } from './Art';
 
 export const FONT_DISPLAY = 'Cinzel, "Trajan Pro", Georgia, "Times New Roman", serif';
 export const FONT_BODY = '"Segoe UI", "Noto Sans", "Noto Sans KR", "Apple SD Gothic Neo", Arial, sans-serif';
@@ -24,8 +25,6 @@ interface Banner {
  * strokes, sumi-e ink shades, the soul lantern, particles and the canvas HUD.
  */
 export class ParchmentRenderer {
-  private bg: HTMLCanvasElement;
-  private sigil: HTMLCanvasElement;
   private grain: CanvasPattern | null = null;
   banner: Banner | null = null;
   /** QA / store capture: hide HUD + hints */
@@ -34,8 +33,6 @@ export class ParchmentRenderer {
   cursor = false;
 
   constructor(private game: Game, private ctx: CanvasRenderingContext2D) {
-    this.bg = this.makeParchment();
-    this.sigil = this.makeSigil();
     this.grain = this.makeGrain();
   }
 
@@ -44,183 +41,6 @@ export class ParchmentRenderer {
   }
 
   // ================================================================ textures
-  private makeParchment(): HTMLCanvasElement {
-    const c = document.createElement('canvas');
-    c.width = VIEW_W;
-    c.height = VIEW_H;
-    const g = c.getContext('2d')!;
-    const r = seeded(7);
-    const grad = g.createRadialGradient(VIEW_W / 2, VIEW_H * 0.46, 80, VIEW_W / 2, VIEW_H / 2, VIEW_W * 0.72);
-    grad.addColorStop(0, '#FBF6EA');
-    grad.addColorStop(0.55, '#F5EFE0');
-    grad.addColorStop(1, '#E3D3B0');
-    g.fillStyle = grad;
-    g.fillRect(0, 0, VIEW_W, VIEW_H);
-    // large soft age blotches
-    for (let i = 0; i < 26; i++) {
-      const x = r() * VIEW_W;
-      const y = r() * VIEW_H;
-      const rad = 60 + r() * 220;
-      const bl = g.createRadialGradient(x, y, 0, x, y, rad);
-      const tone = r() < 0.5 ? '160,120,60' : '200,170,110';
-      bl.addColorStop(0, `rgba(${tone},${0.03 + r() * 0.05})`);
-      bl.addColorStop(1, `rgba(${tone},0)`);
-      g.fillStyle = bl;
-      g.fillRect(x - rad, y - rad, rad * 2, rad * 2);
-    }
-    // a couple of tea rings
-    for (let i = 0; i < 3; i++) {
-      const x = 120 + r() * (VIEW_W - 240);
-      const y = 90 + r() * (VIEW_H - 180);
-      const rad = 30 + r() * 40;
-      g.strokeStyle = `rgba(150,105,50,${0.06 + r() * 0.05})`;
-      g.lineWidth = 2 + r() * 3;
-      g.beginPath();
-      g.arc(x, y, rad, r() * TAU, r() * TAU + TAU * (0.6 + r() * 0.4));
-      g.stroke();
-    }
-    // paper fibres
-    for (let i = 0; i < 2200; i++) {
-      const x = r() * VIEW_W;
-      const y = r() * VIEW_H;
-      const len = 4 + r() * 18;
-      const a = r() * TAU;
-      g.strokeStyle = r() < 0.6 ? `rgba(120,90,50,${0.04 + r() * 0.07})` : `rgba(255,255,245,${0.1 + r() * 0.15})`;
-      g.lineWidth = 0.5 + r() * 0.9;
-      g.beginPath();
-      g.moveTo(x, y);
-      g.quadraticCurveTo(x + Math.cos(a + 0.6) * len * 0.5, y + Math.sin(a + 0.6) * len * 0.5, x + Math.cos(a) * len, y + Math.sin(a) * len);
-      g.stroke();
-    }
-    // per-pixel grain
-    const img = g.getImageData(0, 0, VIEW_W, VIEW_H);
-    const d = img.data;
-    for (let i = 0; i < d.length; i += 4) {
-      const n = (r() - 0.5) * 14;
-      d[i] += n;
-      d[i + 1] += n;
-      d[i + 2] += n * 0.8;
-    }
-    g.putImageData(img, 0, 0);
-    // faint calligraphy guide grid (like practice paper)
-    g.strokeStyle = 'rgba(160,110,60,0.07)';
-    g.lineWidth = 1;
-    for (let x = 80; x < VIEW_W; x += 80) {
-      g.beginPath();
-      g.moveTo(x, 40);
-      g.lineTo(x, VIEW_H - 40);
-      g.stroke();
-    }
-    // ornamental double border
-    g.strokeStyle = 'rgba(146,96,40,0.38)';
-    g.lineWidth = 2;
-    g.strokeRect(16, 16, VIEW_W - 32, VIEW_H - 32);
-    g.strokeStyle = 'rgba(146,96,40,0.22)';
-    g.lineWidth = 1;
-    g.strokeRect(24, 24, VIEW_W - 48, VIEW_H - 48);
-    const corner = (x: number, y: number, sx: number, sy: number) => {
-      g.save();
-      g.translate(x, y);
-      g.scale(sx, sy);
-      g.strokeStyle = 'rgba(146,96,40,0.42)';
-      g.lineWidth = 1.6;
-      g.beginPath();
-      g.moveTo(0, 46);
-      g.bezierCurveTo(0, 14, 14, 0, 46, 0);
-      g.moveTo(8, 34);
-      g.bezierCurveTo(10, 18, 18, 10, 34, 8);
-      g.stroke();
-      g.fillStyle = 'rgba(180,83,9,0.45)';
-      g.beginPath();
-      g.arc(12, 12, 3, 0, TAU);
-      g.fill();
-      g.restore();
-    };
-    corner(24, 24, 1, 1);
-    corner(VIEW_W - 24, 24, -1, 1);
-    corner(24, VIEW_H - 24, 1, -1);
-    corner(VIEW_W - 24, VIEW_H - 24, -1, -1);
-    // burnt, deckled edge vignette
-    const vg = g.createRadialGradient(VIEW_W / 2, VIEW_H / 2, VIEW_H * 0.45, VIEW_W / 2, VIEW_H / 2, VIEW_W * 0.68);
-    vg.addColorStop(0, 'rgba(90,55,20,0)');
-    vg.addColorStop(0.75, 'rgba(110,70,30,0.16)');
-    vg.addColorStop(1, 'rgba(70,40,15,0.5)');
-    g.fillStyle = vg;
-    g.fillRect(0, 0, VIEW_W, VIEW_H);
-    g.fillStyle = 'rgba(60,35,15,0.55)';
-    for (let i = 0; i < 900; i++) {
-      const side = Math.floor(r() * 4);
-      const t = r();
-      const depth = Math.pow(r(), 3) * 9;
-      const x = side === 0 ? t * VIEW_W : side === 1 ? VIEW_W - depth : side === 2 ? t * VIEW_W : depth;
-      const y = side === 0 ? depth : side === 1 ? t * VIEW_H : side === 2 ? VIEW_H - depth : t * VIEW_H;
-      g.beginPath();
-      g.arc(x, y, 1 + r() * 3, 0, TAU);
-      g.fill();
-    }
-    return c;
-  }
-
-  /** the faint protective sigil that circles the lantern */
-  private makeSigil(): HTMLCanvasElement {
-    const S = 560;
-    const c = document.createElement('canvas');
-    c.width = S;
-    c.height = S;
-    const g = c.getContext('2d')!;
-    g.translate(S / 2, S / 2);
-    g.strokeStyle = 'rgba(146,96,40,0.5)';
-    g.fillStyle = 'rgba(146,96,40,0.5)';
-    const ring = (r: number, w: number) => {
-      g.lineWidth = w;
-      g.beginPath();
-      g.arc(0, 0, r, 0, TAU);
-      g.stroke();
-    };
-    ring(250, 2);
-    ring(240, 0.8);
-    ring(150, 1.2);
-    ring(96, 0.8);
-    for (let i = 0; i < 72; i++) {
-      const a = (i / 72) * TAU;
-      const l = i % 6 === 0 ? 14 : 6;
-      g.lineWidth = i % 6 === 0 ? 1.6 : 0.8;
-      g.beginPath();
-      g.moveTo(Math.cos(a) * 240, Math.sin(a) * 240);
-      g.lineTo(Math.cos(a) * (240 - l), Math.sin(a) * (240 - l));
-      g.stroke();
-    }
-    // eight rune glyphs between rings
-    const r = seeded(42);
-    for (let i = 0; i < 8; i++) {
-      const a = (i / 8) * TAU + 0.2;
-      g.save();
-      g.translate(Math.cos(a) * 196, Math.sin(a) * 196);
-      g.rotate(a + Math.PI / 2);
-      g.lineWidth = 1.6;
-      g.beginPath();
-      for (let k = 0; k < 4; k++) {
-        const x0 = (r() - 0.5) * 22;
-        const y0 = (r() - 0.5) * 22;
-        g.moveTo(x0, y0);
-        g.quadraticCurveTo((r() - 0.5) * 30, (r() - 0.5) * 30, (r() - 0.5) * 22, (r() - 0.5) * 22);
-      }
-      g.stroke();
-      g.restore();
-    }
-    // star polygon
-    g.lineWidth = 0.9;
-    g.beginPath();
-    for (let i = 0; i <= 8; i++) {
-      const a = ((i * 3) / 8) * TAU - Math.PI / 2;
-      const x = Math.cos(a) * 150;
-      const y = Math.sin(a) * 150;
-      if (i === 0) g.moveTo(x, y);
-      else g.lineTo(x, y);
-    }
-    g.stroke();
-    return c;
-  }
 
   private makeGrain(): CanvasPattern | null {
     const c = document.createElement('canvas');
@@ -242,7 +62,7 @@ export class ParchmentRenderer {
     const eng = g.engine;
     ctx.save();
     ctx.translate(eng.shakeX, eng.shakeY);
-    ctx.drawImage(this.bg, -12, -12, VIEW_W + 24, VIEW_H + 24);
+    ctx.drawImage(art.paper, -12, -12, VIEW_W + 24, VIEW_H + 24);
     this.drawSigil();
     this.drawStains();
     this.drawPylons();
@@ -281,33 +101,24 @@ export class ParchmentRenderer {
     ctx.translate(L.x, L.y);
     ctx.rotate(g.ambient * 0.03);
     const hp = g.state === 'title' || g.state === 'menu' ? 1 : L.hp / L.max;
-    ctx.globalAlpha = 0.22 + 0.16 * hp;
-    ctx.drawImage(this.sigil, -280, -280);
+    ctx.globalAlpha = 0.1 + 0.12 * hp;
+    const [x0, y0, x1, y1] = SIGIL_BOX;
+    ctx.drawImage(art.sigil, x0, y0, x1 - x0, y1 - y0);
     ctx.restore();
   }
 
   private drawStains(): void {
     const ctx = this.ctx;
     for (const s of this.game.stains) {
-      const a = clamp(s.life / 4, 0, 1) * 0.16;
+      const a = clamp(s.life / 4, 0, 1) * 0.32;
       if (a <= 0.005) continue;
-      const r = seeded(Math.floor(s.seed));
-      ctx.fillStyle = `rgba(${s.color},${a})`;
-      for (let i = 0; i < 5; i++) {
-        const ox = (r() - 0.5) * s.r;
-        const oy = (r() - 0.5) * s.r;
-        ctx.beginPath();
-        ctx.arc(s.x + ox, s.y + oy, s.r * (0.3 + r() * 0.5), 0, TAU);
-        ctx.fill();
-      }
-      for (let i = 0; i < 6; i++) {
-        const ang = r() * TAU;
-        const dd = s.r * (0.9 + r() * 1.1);
-        ctx.beginPath();
-        ctx.arc(s.x + Math.cos(ang) * dd, s.y + Math.sin(ang) * dd, 1.5 + r() * 3, 0, TAU);
-        ctx.fill();
-      }
+      const n = Math.floor(s.seed);
+      // dead shades leave an ink blot; burning fuses leave a scorch mark
+      const v = s.color === '28,25,23' ? n % 6 : 6 + (n % 2);
+      ctx.globalAlpha = a;
+      spr(this.ctx, 'splat', s.x, s.y, s.seed % 6.283, s.r / 24, v);
     }
+    ctx.globalAlpha = 1;
   }
 
   private drawPylons(): void {
@@ -316,53 +127,26 @@ export class ParchmentRenderer {
     for (const p of g.pylons) {
       const live = p.live > 0;
       const pulse = 0.5 + 0.5 * Math.sin(p.pulse * 3);
-      // sigil disc
-      ctx.strokeStyle = `rgba(37,99,235,${live ? 0.6 : 0.28})`;
+      ctx.strokeStyle = `rgba(37,99,235,${live ? 0.55 : 0.25})`;
       ctx.lineWidth = 1.5;
-      ctx.beginPath();
-      ctx.ellipse(p.x, p.y + 20, 34, 12, 0, 0, TAU);
-      ctx.stroke();
       ctx.setLineDash([3, 5]);
+      ctx.lineDashOffset = -p.pulse * 6;
       ctx.beginPath();
       ctx.arc(p.x, p.y, 52, 0, TAU);
       ctx.stroke();
       ctx.setLineDash([]);
-      // glow
       ctx.save();
       ctx.globalCompositeOperation = 'lighter';
-      const gr = ctx.createRadialGradient(p.x, p.y, 2, p.x, p.y, live ? 70 : 42);
-      gr.addColorStop(0, `rgba(96,165,250,${live ? 0.55 : 0.18 + pulse * 0.1})`);
+      const R = live ? 74 : 46;
+      const gr = ctx.createRadialGradient(p.x, p.y - 8, 2, p.x, p.y - 8, R);
+      gr.addColorStop(0, `rgba(96,165,250,${live ? 0.5 : 0.14 + pulse * 0.1})`);
       gr.addColorStop(1, 'rgba(96,165,250,0)');
       ctx.fillStyle = gr;
       ctx.beginPath();
-      ctx.arc(p.x, p.y, live ? 70 : 42, 0, TAU);
+      ctx.arc(p.x, p.y - 8, R, 0, TAU);
       ctx.fill();
       ctx.restore();
-      // crystal
-      const bob = Math.sin(p.pulse * 2) * 3;
-      ctx.save();
-      ctx.translate(p.x, p.y - 4 + bob);
-      ctx.fillStyle = live ? '#3b82f6' : '#1e40af';
-      ctx.strokeStyle = INK;
-      ctx.lineWidth = 2;
-      ctx.beginPath();
-      ctx.moveTo(0, -24);
-      ctx.lineTo(12, -4);
-      ctx.lineTo(6, 18);
-      ctx.lineTo(-6, 18);
-      ctx.lineTo(-12, -4);
-      ctx.closePath();
-      ctx.fill();
-      ctx.stroke();
-      ctx.fillStyle = 'rgba(219,234,254,0.85)';
-      ctx.beginPath();
-      ctx.moveTo(0, -24);
-      ctx.lineTo(4, -4);
-      ctx.lineTo(0, 16);
-      ctx.lineTo(-5, -4);
-      ctx.closePath();
-      ctx.fill();
-      ctx.restore();
+      spr(ctx, 'pylon', p.x, p.y, 0, 1, live ? 1 : 0);
     }
   }
 
@@ -379,8 +163,8 @@ export class ParchmentRenderer {
       for (const side of [0, 1, -1]) {
         this.runPaths(st, side, now, (a, w, burning) => {
           if (st.ink === 0) {
-            ctx.strokeStyle = `rgba(217,119,6,${0.4 * a})`;
-            ctx.lineWidth = w + 5;
+            ctx.strokeStyle = `rgba(214,140,40,${0.42 * a})`;
+            ctx.lineWidth = w + 4.5;
           } else if (st.ink === 1) {
             ctx.strokeStyle = burning ? 'rgba(251,191,36,0.75)' : `rgba(249,115,22,${0.25 * a})`;
             ctx.lineWidth = w + (burning ? 16 : 6);
@@ -412,24 +196,45 @@ export class ParchmentRenderer {
         this.segPath(s);
       }
     }
-    // pass 3: details as continuous paths
+    // pass 3: brush texture. Obsidian gets a wet gloss and dry-brush streaks where the bristles
+    // split; ember keeps its crawling gold fuse dashes.
     for (const st of strokes) {
       if (st.ink === 2) continue;
       for (const side of [0, 1, -1]) {
-        this.runPaths(st, side, now, (a, w, burning) => {
-          if (st.ink === 0) {
-            ctx.strokeStyle = `rgba(255,248,230,${0.13 * a})`;
-            ctx.lineWidth = Math.max(1, w * 0.16);
-            ctx.setLineDash([]);
-          } else {
+        if (st.ink === 0) {
+          this.offsetRun(st, side, now, -0.24, (a, w) => {
+            ctx.strokeStyle = `rgba(255,250,238,${0.2 * a})`;
+            ctx.lineWidth = Math.max(1, w * 0.12);
+          });
+          for (const [k, seed] of [[0.3, 3], [-0.05, 7], [0.14, 11]] as const) {
+            this.offsetRun(st, side, now, k, (a, w) => {
+              const r = seeded(st.seed + seed);
+              ctx.strokeStyle = `rgba(238,228,206,${0.5 * a})`;
+              ctx.lineWidth = Math.max(0.8, w * 0.07);
+              ctx.setLineDash([10 + r() * 26, 4 + r() * 12, 4 + r() * 10, 18 + r() * 30]);
+              ctx.lineDashOffset = r() * 40;
+            });
+          }
+          ctx.setLineDash([]);
+        } else {
+          this.runPaths(st, side, now, (a, w, burning) => {
             ctx.strokeStyle = burning ? 'rgba(0,0,0,0)' : `rgba(251,191,36,${0.8 * a})`;
             ctx.lineWidth = 2;
             ctx.setLineDash([3, 6]);
             ctx.lineDashOffset = -g.ambient * 20;
-          }
-        });
+          });
+          ctx.setLineDash([]);
+        }
       }
-      ctx.setLineDash([]);
+      // where the brush first touched, the ink pools into a round blot
+      const s0 = st.segs[0];
+      if (st.ink === 0 && s0 && !s0.dead) {
+        const a = this.segAlpha(s0, now);
+        ctx.fillStyle = mixInk(clamp(1 - (s0.expire - now) / 1.4, 0, 1), a);
+        ctx.beginPath();
+        ctx.ellipse(s0.ax, s0.ay, s0.w * 0.62, s0.w * 0.55, Math.atan2(s0.by - s0.ay, s0.bx - s0.ax), 0, TAU);
+        ctx.fill();
+      }
     }
     // aether lightning arcs along linked conductors
     for (const st of strokes) if (st.ink === 2 && st.connected && st.segs.length) this.drawLightning(st);
@@ -485,6 +290,46 @@ export class ParchmentRenderer {
     flush();
   }
 
+  /**
+   * Like runPaths, but along a line offset from the centre by k x the brush width,
+   * so streaks and highlights follow the stroke's own curve.
+   */
+  private offsetRun(st: Stroke, side: number, now: number, k: number, style: (a: number, w: number) => void): void {
+    const ctx = this.ctx;
+    let open = false;
+    let bucket = -1;
+    let wSum = 0;
+    let n = 0;
+    let px = NaN;
+    let py = NaN;
+    const flush = () => {
+      if (!open) return;
+      style(bucket / 8, wSum / Math.max(1, n));
+      ctx.stroke();
+      open = false;
+    };
+    for (const s of st.segs) {
+      if (s.dead || s.side !== side || s.burn >= 0) continue;
+      const b = Math.max(1, Math.round(this.segAlpha(s, now) * 8));
+      const gap = Math.abs(s.ax - px) > 0.5 || Math.abs(s.ay - py) > 0.5;
+      if (!open || b !== bucket || gap) {
+        flush();
+        ctx.beginPath();
+        ctx.moveTo(s.ax + s.nx * s.w0 * k, s.ay + s.ny * s.w0 * k);
+        open = true;
+        bucket = b;
+        wSum = 0;
+        n = 0;
+      }
+      ctx.lineTo(s.bx + s.nx * s.w * k, s.by + s.ny * s.w * k);
+      wSum += s.w;
+      n++;
+      px = s.bx;
+      py = s.by;
+    }
+    flush();
+  }
+
   private segAlpha(s: Seg, now: number): number {
     const left = s.expire - now;
     const fade = s.ink === 2 && !s.stroke.connected ? 0.6 : 1.0;
@@ -529,16 +374,16 @@ export class ParchmentRenderer {
     const g = this.game;
     const ctx = this.ctx;
     const L = g.lantern;
-    const ratio = g.state === 'title' || g.state === 'menu' ? 1 : L.hp / L.max;
+    const ratio = g.state === 'title' || g.state === 'menu' ? 1 : clamp(L.hp / L.max, 0, 1);
     const t = g.ambient;
     const flick = 0.9 + 0.06 * Math.sin(t * 13) + 0.04 * Math.sin(t * 29);
-    // warm light pool
+    // warm light pool on the paper
     ctx.save();
     ctx.globalCompositeOperation = 'lighter';
-    const R = (120 + 80 * ratio) * flick;
+    const R = (130 + 90 * ratio) * flick;
     const gr = ctx.createRadialGradient(L.x, L.y, 10, L.x, L.y, R);
-    gr.addColorStop(0, `rgba(255,190,90,${0.38 * (0.4 + ratio * 0.6)})`);
-    gr.addColorStop(0.5, `rgba(250,160,60,${0.14 * (0.4 + ratio * 0.6)})`);
+    gr.addColorStop(0, `rgba(255,190,90,${0.4 * (0.35 + ratio * 0.65)})`);
+    gr.addColorStop(0.45, `rgba(250,160,60,${0.14 * (0.35 + ratio * 0.65)})`);
     gr.addColorStop(1, 'rgba(250,160,60,0)');
     ctx.fillStyle = gr;
     ctx.beginPath();
@@ -546,18 +391,24 @@ export class ParchmentRenderer {
     ctx.fill();
     ctx.restore();
 
-    // HP halo ring
+    // HP halo: a gold brush ring that turns vermilion when low
     if (g.state !== 'title' && g.state !== 'menu') {
       ctx.lineCap = 'round';
-      ctx.strokeStyle = 'rgba(28,25,23,0.18)';
-      ctx.lineWidth = 6;
+      ctx.strokeStyle = 'rgba(28,25,23,0.16)';
+      ctx.lineWidth = 7;
       ctx.beginPath();
-      ctx.arc(L.x, L.y, 58, 0, TAU);
+      ctx.arc(L.x, L.y, 60, 0, TAU);
       ctx.stroke();
-      ctx.strokeStyle = ratio > 0.35 ? GOLD : VERMILION;
+      const low = ratio <= 0.35;
+      ctx.strokeStyle = low ? VERMILION : GOLD;
       ctx.lineWidth = 5;
       ctx.beginPath();
-      ctx.arc(L.x, L.y, 58, -Math.PI / 2, -Math.PI / 2 + TAU * ratio);
+      ctx.arc(L.x, L.y, 60, -Math.PI / 2, -Math.PI / 2 + TAU * ratio);
+      ctx.stroke();
+      ctx.strokeStyle = low ? 'rgba(254,202,202,0.7)' : 'rgba(253,230,138,0.8)';
+      ctx.lineWidth = 1.5;
+      ctx.beginPath();
+      ctx.arc(L.x, L.y, 61, -Math.PI / 2, -Math.PI / 2 + TAU * ratio);
       ctx.stroke();
     }
 
@@ -566,107 +417,52 @@ export class ParchmentRenderer {
     ctx.save();
     ctx.translate(L.x + (hurt ? (Math.random() - 0.5) * 6 * hurt : 0), L.y);
     ctx.rotate(sway);
-    // hanging cord
-    ctx.strokeStyle = INK;
-    ctx.lineWidth = 2;
+    // tassel under the lantern
+    ctx.strokeStyle = '#9f1d14';
+    ctx.lineCap = 'round';
+    ctx.lineWidth = 2.2;
+    const tx = Math.sin(t * 2.2) * 5;
     ctx.beginPath();
-    ctx.moveTo(0, -52);
-    ctx.lineTo(0, -40);
+    ctx.moveTo(0, 41);
+    ctx.quadraticCurveTo(Math.sin(t * 2) * 3, 48, tx * 0.6, 53);
     ctx.stroke();
-    // top cap
-    ctx.fillStyle = INK;
-    roundRect(ctx, -18, -42, 36, 9, 3);
-    ctx.fill();
-    // paper body
-    const body = ctx.createRadialGradient(0, 2, 3, 0, 0, 34);
-    const lit = 0.35 + 0.65 * ratio;
-    body.addColorStop(0, `rgba(255,${Math.round(236 * lit + 10)},${Math.round(170 * lit)},1)`);
-    body.addColorStop(0.6, `rgba(${Math.round(250 * lit + 5)},${Math.round(150 * lit + 20)},${Math.round(60 * lit + 20)},1)`);
-    body.addColorStop(1, hurt > 0 ? '#7f1d1d' : `rgba(${Math.round(185 * lit + 40)},${Math.round(60 * lit + 30)},30,1)`);
-    ctx.fillStyle = body;
+    ctx.fillStyle = GOLD;
     ctx.beginPath();
-    ctx.ellipse(0, 0, 30, 34, 0, 0, TAU);
-    ctx.fill();
-    // ribs
-    ctx.strokeStyle = 'rgba(28,25,23,0.55)';
-    ctx.lineWidth = 1.4;
-    for (const k of [-0.62, -0.25, 0.25, 0.62]) {
-      ctx.beginPath();
-      ctx.ellipse(0, 0, Math.abs(k) * 30, 34, 0, k < 0 ? Math.PI / 2 : -Math.PI / 2, k < 0 ? (Math.PI * 3) / 2 : Math.PI / 2);
-      ctx.stroke();
-    }
-    for (const y of [-22, 0, 22]) {
-      const w = Math.sqrt(Math.max(0, 1 - (y / 34) ** 2)) * 30;
-      ctx.beginPath();
-      ctx.moveTo(-w, y);
-      ctx.lineTo(w, y);
-      ctx.stroke();
-    }
-    ctx.strokeStyle = INK;
-    ctx.lineWidth = 2.4;
-    ctx.beginPath();
-    ctx.ellipse(0, 0, 30, 34, 0, 0, TAU);
-    ctx.stroke();
-    // character mark
-    ctx.fillStyle = `rgba(185,28,28,${0.55 + 0.3 * ratio})`;
-    ctx.font = `700 20px ${FONT_DISPLAY}`;
-    ctx.textAlign = 'center';
-    ctx.textBaseline = 'middle';
-    ctx.fillText('I', 0, 1);
-    // flame core
-    ctx.save();
-    ctx.globalCompositeOperation = 'lighter';
-    const fr = ctx.createRadialGradient(0, 4, 1, 0, 4, 18 * flick);
-    fr.addColorStop(0, `rgba(255,250,220,${0.75 * ratio + 0.1})`);
-    fr.addColorStop(1, 'rgba(255,200,80,0)');
-    ctx.fillStyle = fr;
-    ctx.beginPath();
-    ctx.arc(0, 4, 18 * flick, 0, TAU);
-    ctx.fill();
-    ctx.restore();
-    // bottom cap + tassel
-    ctx.fillStyle = INK;
-    roundRect(ctx, -15, 32, 30, 8, 3);
+    ctx.arc(tx * 0.6, 54, 2.6, 0, TAU);
     ctx.fill();
     ctx.strokeStyle = VERMILION;
-    ctx.lineWidth = 3;
+    ctx.lineWidth = 1.4;
+    for (let i = -2; i <= 2; i++) {
+      ctx.beginPath();
+      ctx.moveTo(tx * 0.6 + i * 0.8, 56);
+      ctx.quadraticCurveTo(tx * 0.8 + i * 1.4, 62, tx + i * 1.8, 70);
+      ctx.stroke();
+    }
+    // the paper lantern: dark body, lit body faded in by the lantern's health
+    spr(ctx, 'lantern', 0, 0, 0, 1, 1);
+    ctx.globalAlpha = clamp(ratio * (0.92 + 0.08 * flick), 0, 1);
+    spr(ctx, 'lantern', 0, 0, 0, 1, 0);
+    ctx.globalAlpha = 1;
+    if (hurt > 0) {
+      ctx.globalAlpha = hurt * 0.55;
+      spr(ctx, 'lantern', 0, 0, 0, 1, 0, 0, true);
+      ctx.globalAlpha = 1;
+    }
+    // candle flame flickering behind the paper
+    ctx.globalCompositeOperation = 'lighter';
+    const fr = ctx.createRadialGradient(0, 6, 1, 0, 6, 20 * flick);
+    fr.addColorStop(0, `rgba(255,240,200,${0.5 * ratio + 0.06})`);
+    fr.addColorStop(1, 'rgba(255,170,60,0)');
+    ctx.fillStyle = fr;
     ctx.beginPath();
-    ctx.moveTo(0, 40);
-    ctx.quadraticCurveTo(Math.sin(t * 2) * 4, 52, Math.sin(t * 2.2) * 5, 62);
-    ctx.stroke();
+    ctx.arc(0, 6, 20 * flick, 0, TAU);
+    ctx.fill();
+    ctx.globalCompositeOperation = 'source-over';
     ctx.restore();
   }
 
   // ================================================================ enemies
-  private blob(x: number, y: number, r: number, t: number, seed: number, wob = 0.14, pts = 10): void {
-    const ctx = this.ctx;
-    ctx.beginPath();
-    for (let i = 0; i <= pts; i++) {
-      const a = (i / pts) * TAU;
-      const k = 1 + Math.sin(a * 3 + t * 5 + seed * 10) * wob + Math.sin(a * 5 - t * 3.3 + seed * 4) * wob * 0.6;
-      const px = x + Math.cos(a) * r * k;
-      const py = y + Math.sin(a) * r * k;
-      if (i === 0) ctx.moveTo(px, py);
-      else {
-        const pa = ((i - 0.5) / pts) * TAU;
-        const pk = 1 + Math.sin(pa * 3 + t * 5 + seed * 10) * wob * 1.3;
-        ctx.quadraticCurveTo(x + Math.cos(pa) * r * pk * 1.04, y + Math.sin(pa) * r * pk * 1.04, px, py);
-      }
-    }
-    ctx.closePath();
-  }
 
-  private eye(x: number, y: number, r: number, glow = 1): void {
-    const ctx = this.ctx;
-    ctx.fillStyle = `rgba(220,38,38,${0.9 * glow})`;
-    ctx.beginPath();
-    ctx.arc(x, y, r, 0, TAU);
-    ctx.fill();
-    ctx.fillStyle = 'rgba(255,230,200,0.9)';
-    ctx.beginPath();
-    ctx.arc(x - r * 0.3, y - r * 0.3, r * 0.35, 0, TAU);
-    ctx.fill();
-  }
 
   private drawEnemy(e: Enemy): void {
     const ctx = this.ctx;
@@ -681,181 +477,124 @@ export class ParchmentRenderer {
     const face = Math.atan2(L.y - e.y, L.x - e.x);
     const fx = Math.cos(face);
     const fy = Math.sin(face);
-    const fill = e.flash > 0 ? '#8a7d70' : INK;
+    // hand-drawn "boil": the ink shape changes a few times a second
+    const fr = Math.floor(g.ambient * 7 + e.seed * 13) & 3;
+    const flash = e.flash > 0;
     // ground shadow
-    ctx.fillStyle = 'rgba(60,40,20,0.13)';
+    ctx.fillStyle = 'rgba(60,40,20,0.12)';
     ctx.beginPath();
-    ctx.ellipse(e.x, e.y + e.r * 0.9, e.r * 1.05 * sc, e.r * 0.35 * sc, 0, 0, TAU);
+    ctx.ellipse(e.x, e.y + e.r * 0.95, e.r * 1.05 * sc, e.r * 0.33 * sc, 0, 0, TAU);
     ctx.fill();
-    // wispy ink trail
-    ctx.fillStyle = 'rgba(28,25,23,0.18)';
+    // wisps of ink trailing behind
     for (let i = 1; i <= 3; i++) {
-      ctx.beginPath();
-      ctx.arc(e.x - fx * e.r * (0.6 + i * 0.5), e.y - fy * e.r * (0.6 + i * 0.5) + Math.sin(t * 4 + i) * 2, e.r * (0.5 - i * 0.1) * sc, 0, TAU);
-      ctx.fill();
+      ctx.globalAlpha = 0.26 - i * 0.05;
+      const d = e.r * (0.7 + i * 0.55);
+      spr(ctx, 'puff', e.x - fx * d, e.y - fy * d + Math.sin(t * 4 + i) * 2, t * 0.4 + i, (e.r * (0.62 - i * 0.12) * sc) / 9, i % 3);
     }
+    ctx.globalAlpha = 1;
+    let ang = face;
+    if (e.kind === 'lancer') {
+      ang = e.state === 2 ? Math.atan2(e.vy, e.vx) : e.state === 1 ? Math.atan2(e.aimY, e.aimX) : face;
+      if (e.state === 1 && !e.deflected) {
+        // aim telegraph
+        ctx.save();
+        ctx.translate(e.x, e.y);
+        ctx.rotate(ang);
+        ctx.strokeStyle = `rgba(220,38,38,${0.35 + 0.4 * (1 - e.cd2)})`;
+        ctx.lineWidth = 2;
+        ctx.setLineDash([8, 8]);
+        ctx.lineDashOffset = -g.ambient * 60;
+        ctx.beginPath();
+        ctx.moveTo(e.r, 0);
+        ctx.lineTo(520, 0);
+        ctx.stroke();
+        ctx.setLineDash([]);
+        ctx.restore();
+      }
+      if (e.deflected) ang = Math.atan2(e.vy, e.vx);
+    } else if (e.kind === 'nullifier') {
+      ang = t * 0.35;
+      if (e.state === 1) {
+        const k = 1 - e.cd2 / 0.85;
+        ctx.strokeStyle = `rgba(220,38,38,${0.25 + 0.5 * k})`;
+        ctx.lineWidth = 2;
+        ctx.setLineDash([6, 6]);
+        ctx.beginPath();
+        ctx.arc(e.x, e.y, 175 * k * sc, 0, TAU);
+        ctx.stroke();
+        ctx.setLineDash([]);
+      }
+    }
+    spr(ctx, e.kind, e.x, e.y, ang, sc, 0, fr);
+    if (flash) {
+      ctx.globalAlpha = 0.8;
+      spr(ctx, e.kind, e.x, e.y, ang, sc, 0, fr, true);
+      ctx.globalAlpha = 1;
+    }
+    // live details on top of the painted body
     ctx.save();
     ctx.translate(e.x, e.y);
+    ctx.rotate(ang);
     ctx.scale(sc, sc);
-    switch (e.kind) {
-      case 'wisp': {
-        ctx.fillStyle = fill;
-        this.blob(0, 0, e.r, t, e.seed, 0.18, 8);
-        ctx.fill();
-        this.eye(fx * 3, fy * 3 - 1, 3.2);
-        break;
-      }
-      case 'spitter': {
-        ctx.fillStyle = fill;
-        this.blob(0, 0, e.r, t, e.seed, 0.12);
-        ctx.fill();
-        // spikes
-        ctx.strokeStyle = fill;
-        ctx.lineWidth = 3;
-        ctx.lineCap = 'round';
-        for (let i = 0; i < 5; i++) {
-          const a = face + Math.PI + (i - 2) * 0.45;
-          ctx.beginPath();
-          ctx.moveTo(Math.cos(a) * e.r * 0.8, Math.sin(a) * e.r * 0.8);
-          ctx.lineTo(Math.cos(a) * e.r * 1.45, Math.sin(a) * e.r * 1.45);
-          ctx.stroke();
-        }
-        // mouth: glows during wind-up
-        const wind = e.state === 1 ? 1 : 0;
-        ctx.fillStyle = wind ? '#f97316' : '#7f1d1d';
+    if (e.kind === 'spitter' && e.state === 1) {
+      ctx.globalCompositeOperation = 'lighter';
+      const gr = ctx.createRadialGradient(11, 0, 0, 11, 0, 12);
+      gr.addColorStop(0, 'rgba(255,200,90,0.95)');
+      gr.addColorStop(0.5, 'rgba(249,115,22,0.55)');
+      gr.addColorStop(1, 'rgba(249,115,22,0)');
+      ctx.fillStyle = gr;
+      ctx.beginPath();
+      ctx.arc(11, 0, 12, 0, TAU);
+      ctx.fill();
+    } else if (e.kind === 'lancer') {
+      ctx.strokeStyle = e.deflected ? '#fbbf24' : VERMILION;
+      ctx.lineWidth = 2.2;
+      ctx.lineCap = 'round';
+      ctx.beginPath();
+      ctx.moveTo(29, 0);
+      ctx.quadraticCurveTo(14, -1, 0, 0);
+      ctx.stroke();
+    } else if (e.kind === 'nullifier' && e.state === 1) {
+      ctx.strokeStyle = VERMILION;
+      ctx.lineWidth = 2;
+      for (const rr of [7, 13]) {
         ctx.beginPath();
-        ctx.ellipse(fx * e.r * 0.62, fy * e.r * 0.62, 5 + wind * 3, 4 + wind * 3, face, 0, TAU);
-        ctx.fill();
-        this.eye(fx * 4 - fy * 6, fy * 4 + fx * 6, 3);
-        this.eye(fx * 4 + fy * 6, fy * 4 - fx * 6, 3);
-        break;
-      }
-      case 'lancer': {
-        const ang = e.state === 2 ? Math.atan2(e.vy, e.vx) : e.state === 1 ? Math.atan2(e.aimY, e.aimX) : face;
-        if (e.state === 1 && !e.deflected) {
-          // aim telegraph
-          ctx.save();
-          ctx.rotate(ang);
-          ctx.strokeStyle = `rgba(220,38,38,${0.35 + 0.4 * (1 - e.cd2)})`;
-          ctx.lineWidth = 2;
-          ctx.setLineDash([8, 8]);
-          ctx.lineDashOffset = -g.ambient * 60;
-          ctx.beginPath();
-          ctx.moveTo(e.r, 0);
-          ctx.lineTo(520, 0);
-          ctx.stroke();
-          ctx.setLineDash([]);
-          ctx.restore();
-        }
-        const a2 = e.deflected ? Math.atan2(e.vy, e.vx) : ang;
-        ctx.rotate(a2);
-        ctx.fillStyle = e.deflected ? '#44403c' : fill;
-        ctx.beginPath();
-        ctx.moveTo(e.r * 1.9, 0);
-        ctx.quadraticCurveTo(0, e.r * 0.9, -e.r * 1.1, e.r * 0.5);
-        ctx.lineTo(-e.r * 0.7, 0);
-        ctx.lineTo(-e.r * 1.1, -e.r * 0.5);
-        ctx.quadraticCurveTo(0, -e.r * 0.9, e.r * 1.9, 0);
-        ctx.fill();
-        ctx.strokeStyle = e.deflected ? GOLD : VERMILION;
-        ctx.lineWidth = 2;
-        ctx.beginPath();
-        ctx.moveTo(e.r * 1.8, 0);
-        ctx.lineTo(e.r * 0.2, 0);
+        ctx.arc(0, 0, rr, 0, TAU);
         ctx.stroke();
-        this.eye(e.r * 0.3, 0, 3.4, e.state === 1 ? 1 : 0.8);
-        break;
       }
-      case 'weaver': {
-        ctx.strokeStyle = fill;
-        ctx.lineWidth = 2.6;
-        ctx.lineCap = 'round';
-        for (let i = 0; i < 6; i++) {
-          const a = (i / 6) * TAU + Math.sin(t * 3 + i) * 0.25;
-          const k = e.r * 1.9;
-          ctx.beginPath();
-          ctx.moveTo(0, 0);
-          ctx.quadraticCurveTo(Math.cos(a + 0.4) * k * 0.7, Math.sin(a + 0.4) * k * 0.7, Math.cos(a) * k, Math.sin(a) * k + Math.sin(t * 6 + i) * 3);
-          ctx.stroke();
-        }
-        ctx.fillStyle = fill;
-        this.blob(0, 0, e.r, t, e.seed, 0.1);
-        ctx.fill();
-        ctx.strokeStyle = 'rgba(217,119,6,0.7)';
-        ctx.lineWidth = 1.5;
-        ctx.beginPath();
-        ctx.arc(0, 0, e.r * 0.55, t, t + Math.PI * 1.4);
-        ctx.stroke();
-        this.eye(-5, -3, 3);
-        this.eye(5, -3, 3);
-        this.eye(0, 5, 2.4);
-        break;
-      }
-      case 'nullifier': {
-        if (e.state === 1) {
-          const k = 1 - e.cd2 / 0.85;
-          ctx.strokeStyle = `rgba(220,38,38,${0.25 + 0.5 * k})`;
-          ctx.lineWidth = 2;
-          ctx.setLineDash([6, 6]);
-          ctx.beginPath();
-          ctx.arc(0, 0, 175 * k, 0, TAU);
-          ctx.stroke();
-          ctx.setLineDash([]);
-        }
-        ctx.fillStyle = fill;
-        this.blob(0, 0, e.r, t, e.seed, 0.08, 12);
-        ctx.fill();
-        ctx.strokeStyle = e.state === 1 ? VERMILION : 'rgba(245,239,224,0.6)';
-        ctx.lineWidth = 2;
-        for (const rr of [0.35, 0.65]) {
-          ctx.beginPath();
-          ctx.arc(0, 0, e.r * rr, 0, TAU);
-          ctx.stroke();
-        }
-        ctx.beginPath();
-        ctx.moveTo(-e.r * 0.65, 0);
-        ctx.lineTo(e.r * 0.65, 0);
-        ctx.stroke();
-        this.eye(0, 0, 3.5);
-        break;
-      }
-      case 'mirror': {
-        ctx.fillStyle = fill;
-        this.blob(0, 0, e.r, t, e.seed, 0.12);
-        ctx.fill();
-        // gold mirror facet held in front
-        ctx.save();
-        ctx.rotate(face);
-        const ready = e.mirrorReady <= 0;
-        ctx.fillStyle = ready ? '#fbbf24' : 'rgba(180,140,60,0.4)';
-        ctx.strokeStyle = INK;
-        ctx.lineWidth = 2;
-        ctx.beginPath();
-        ctx.moveTo(e.r + 10, 0);
-        ctx.lineTo(e.r + 2, -12);
-        ctx.lineTo(e.r - 6, 0);
-        ctx.lineTo(e.r + 2, 12);
-        ctx.closePath();
-        ctx.fill();
-        ctx.stroke();
-        if (ready) {
-          ctx.fillStyle = 'rgba(255,255,255,0.8)';
-          ctx.fillRect(e.r + 1, -6 + Math.sin(t * 4) * 3, 3, 4);
-        }
-        ctx.restore();
-        this.eye(-fy * 5, fx * 5, 3);
-        this.eye(fy * 5, -fx * 5, 3);
-        break;
+    } else if (e.kind === 'mirror') {
+      // the gold mirror it holds up toward the lantern
+      const ready = e.mirrorReady <= 0;
+      const mg = ctx.createLinearGradient(e.r - 6, -12, e.r + 10, 12);
+      mg.addColorStop(0, ready ? '#fff3c4' : '#a8916a');
+      mg.addColorStop(0.5, ready ? '#f2b33d' : '#8b7650');
+      mg.addColorStop(1, ready ? '#a35f0c' : '#5d4c33');
+      ctx.fillStyle = mg;
+      ctx.strokeStyle = INK;
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.moveTo(e.r + 10, 0);
+      ctx.lineTo(e.r + 2, -13);
+      ctx.lineTo(e.r - 6, 0);
+      ctx.lineTo(e.r + 2, 13);
+      ctx.closePath();
+      ctx.fill();
+      ctx.stroke();
+      if (ready) {
+        ctx.fillStyle = 'rgba(255,255,255,0.85)';
+        ctx.fillRect(e.r + 1, -6 + Math.sin(t * 4) * 3, 2.5, 5);
       }
     }
     ctx.restore();
     // HP sliver for tougher shades once hurt
     if (e.hp < e.maxHp && e.maxHp > 20) {
       const w = e.r * 2;
-      ctx.fillStyle = 'rgba(28,25,23,0.35)';
-      ctx.fillRect(e.x - w / 2, e.y - e.r - 12, w, 4);
+      ctx.fillStyle = 'rgba(28,25,23,0.55)';
+      roundRect(ctx, e.x - w / 2 - 1, e.y - e.r - 15, w + 2, 6, 3);
+      ctx.fill();
       ctx.fillStyle = VERMILION;
-      ctx.fillRect(e.x - w / 2, e.y - e.r - 12, (w * Math.max(0, e.hp)) / e.maxHp, 4);
+      roundRect(ctx, e.x - w / 2, e.y - e.r - 14, Math.max(2, (w * Math.max(0, e.hp)) / e.maxHp), 4, 2);
+      ctx.fill();
     }
   }
 
@@ -864,6 +603,15 @@ export class ParchmentRenderer {
     const g = this.game;
     const t = g.ambient;
     const flash = e.flash > 0;
+    const fr = Math.floor(t * 6) & 3;
+    const both = (name: Parameters<typeof spr>[1], x: number, y: number, rot = 0, k = 1, f = 0) => {
+      spr(ctx, name, x, y, rot, k, 0, f);
+      if (flash) {
+        ctx.globalAlpha = 0.75;
+        spr(ctx, name, x, y, rot, k, 0, f, true);
+        ctx.globalAlpha = 1;
+      }
+    };
     if (e.boss === 'serpent') {
       const nodes = serpentNodes(e);
       for (let i = nodes.length - 1; i >= 0; i--) {
@@ -873,50 +621,31 @@ export class ParchmentRenderer {
         ctx.beginPath();
         ctx.ellipse(n.x, n.y + r * 0.9, r, r * 0.35, 0, 0, TAU);
         ctx.fill();
-        ctx.fillStyle = flash ? '#6b6158' : INK;
-        this.blob(n.x, n.y, r, t + i, i * 0.37, 0.07, 8);
-        ctx.fill();
-        // gold scale mark
-        ctx.strokeStyle = 'rgba(217,119,6,0.65)';
-        ctx.lineWidth = 1.6;
-        ctx.beginPath();
-        ctx.arc(n.x, n.y, r * 0.5, Math.PI * 1.1, Math.PI * 1.9);
-        ctx.stroke();
+        const prev = i > 0 ? nodes[i - 1] : { x: e.x, y: e.y };
+        both('serpentSeg', n.x, n.y, Math.atan2(prev.y - n.y, prev.x - n.x), r / 21, (fr + i) & 3);
       }
       const a = Math.atan2(e.vy, e.vx);
+      both('serpentHead', e.x, e.y, a, 1, fr);
       ctx.save();
       ctx.translate(e.x, e.y);
       ctx.rotate(a);
-      ctx.fillStyle = flash ? '#7c6f64' : INK;
-      ctx.beginPath();
-      ctx.moveTo(44, 0);
-      ctx.quadraticCurveTo(30, 26, -18, 24);
-      ctx.quadraticCurveTo(-34, 0, -18, -24);
-      ctx.quadraticCurveTo(30, -26, 44, 0);
-      ctx.fill();
-      // horns
-      ctx.strokeStyle = INK;
-      ctx.lineWidth = 4;
-      ctx.lineCap = 'round';
-      for (const s of [-1, 1]) {
+      if (e.cd < 0.4) {
+        ctx.globalCompositeOperation = 'lighter';
+        const gr = ctx.createRadialGradient(38, 0, 0, 38, 0, 16);
+        gr.addColorStop(0, 'rgba(255,200,90,0.95)');
+        gr.addColorStop(1, 'rgba(249,115,22,0)');
+        ctx.fillStyle = gr;
         ctx.beginPath();
-        ctx.moveTo(-6, s * 18);
-        ctx.quadraticCurveTo(-22, s * 40, -40, s * 36);
-        ctx.stroke();
+        ctx.arc(38, 0, 16, 0, TAU);
+        ctx.fill();
+        ctx.globalCompositeOperation = 'source-over';
       }
-      // jaw glow when about to spit
-      ctx.fillStyle = e.cd < 0.4 ? '#f97316' : '#7f1d1d';
-      ctx.beginPath();
-      ctx.ellipse(34, 0, 9, e.cd < 0.4 ? 7 : 4, 0, 0, TAU);
-      ctx.fill();
-      this.eye(14, -11, 5.5);
-      this.eye(14, 11, 5.5);
       // weak point marker
       ctx.strokeStyle = `rgba(217,119,6,${0.5 + 0.4 * Math.sin(t * 6)})`;
       ctx.lineWidth = 2;
       ctx.setLineDash([4, 5]);
       ctx.beginPath();
-      ctx.arc(8, 0, 40, 0, TAU);
+      ctx.arc(8, 0, 44, 0, TAU);
       ctx.stroke();
       ctx.setLineDash([]);
       ctx.restore();
@@ -926,78 +655,24 @@ export class ParchmentRenderer {
       const flap = Math.sin(t * 9);
       ctx.save();
       ctx.translate(e.x, e.y);
-      // heat aura
-      ctx.save();
       ctx.globalCompositeOperation = 'lighter';
-      const gr = ctx.createRadialGradient(0, 0, 10, 0, 0, 130);
-      gr.addColorStop(0, 'rgba(249,115,22,0.35)');
+      const gr = ctx.createRadialGradient(0, 0, 10, 0, 0, 140);
+      gr.addColorStop(0, 'rgba(249,115,22,0.32)');
       gr.addColorStop(1, 'rgba(249,115,22,0)');
       ctx.fillStyle = gr;
       ctx.beginPath();
-      ctx.arc(0, 0, 130, 0, TAU);
+      ctx.arc(0, 0, 140, 0, TAU);
       ctx.fill();
-      ctx.restore();
+      ctx.globalCompositeOperation = 'source-over';
       for (const s of [-1, 1]) {
         ctx.save();
         ctx.scale(s, 1);
         ctx.rotate(-0.15 + flap * 0.22);
-        // upper wing
-        const wg = ctx.createLinearGradient(0, 0, 110, -60);
-        wg.addColorStop(0, flash ? '#7c6f64' : INK);
-        wg.addColorStop(1, '#57534e');
-        ctx.fillStyle = wg;
-        ctx.beginPath();
-        ctx.moveTo(4, -6);
-        ctx.bezierCurveTo(40, -90, 120, -80, 118, -26);
-        ctx.bezierCurveTo(100, 0, 40, 4, 4, 2);
-        ctx.fill();
-        // lower wing
-        ctx.beginPath();
-        ctx.moveTo(4, 4);
-        ctx.bezierCurveTo(60, 10, 96, 50, 66, 78);
-        ctx.bezierCurveTo(36, 84, 14, 40, 4, 10);
-        ctx.fill();
-        // ember eye spots
-        ctx.fillStyle = VERMILION;
-        ctx.beginPath();
-        ctx.arc(78, -38, 11, 0, TAU);
-        ctx.fill();
-        ctx.fillStyle = '#fbbf24';
-        ctx.beginPath();
-        ctx.arc(78, -38, 5, 0, TAU);
-        ctx.fill();
-        ctx.fillStyle = 'rgba(220,38,38,0.8)';
-        ctx.beginPath();
-        ctx.arc(52, 46, 7, 0, TAU);
-        ctx.fill();
-        // gold vein lines
-        ctx.strokeStyle = 'rgba(217,119,6,0.6)';
-        ctx.lineWidth = 1.4;
-        ctx.beginPath();
-        ctx.moveTo(8, -4);
-        ctx.quadraticCurveTo(60, -50, 110, -30);
-        ctx.moveTo(8, 6);
-        ctx.quadraticCurveTo(50, 30, 64, 70);
-        ctx.stroke();
+        both('mothWingL', 2, 2);
+        both('mothWingU', 2, -2);
         ctx.restore();
       }
-      ctx.fillStyle = flash ? '#7c6f64' : INK;
-      ctx.beginPath();
-      ctx.ellipse(0, 6, 12, 34, 0, 0, TAU);
-      ctx.fill();
-      ctx.beginPath();
-      ctx.arc(0, -28, 12, 0, TAU);
-      ctx.fill();
-      ctx.strokeStyle = INK;
-      ctx.lineWidth = 2;
-      for (const s of [-1, 1]) {
-        ctx.beginPath();
-        ctx.moveTo(s * 5, -36);
-        ctx.quadraticCurveTo(s * 20, -60, s * 30, -56);
-        ctx.stroke();
-      }
-      this.eye(-5, -29, 3.5);
-      this.eye(5, -29, 3.5);
+      both('mothBody', 0, 0);
       ctx.restore();
       if (Math.random() < 0.4 && g.state === 'playing') g.fx.flames(e.x + (Math.random() - 0.5) * 120, e.y + (Math.random() - 0.5) * 60, 1, 0.6);
       return;
@@ -1010,39 +685,10 @@ export class ParchmentRenderer {
     ctx.setLineDash([10, 10]);
     ctx.lineDashOffset = t * 30;
     ctx.beginPath();
-    ctx.arc(0, 0, 105, 0, TAU);
+    ctx.arc(0, 0, 108, 0, TAU);
     ctx.stroke();
     ctx.setLineDash([]);
-    ctx.fillStyle = 'rgba(60,40,20,0.15)';
-    ctx.beginPath();
-    ctx.ellipse(0, 70, 100, 18, 0, 0, TAU);
-    ctx.fill();
-    ctx.rotate(Math.sin(t * 0.8) * 0.12);
-    // rubber block
-    ctx.fillStyle = flash ? '#fff7ed' : '#efe2cf';
-    ctx.strokeStyle = INK;
-    ctx.lineWidth = 4;
-    roundRect(ctx, -92, -50, 184, 100, 22);
-    ctx.fill();
-    ctx.stroke();
-    // smudged erasing edge
-    ctx.fillStyle = 'rgba(120,100,80,0.35)';
-    roundRect(ctx, -92, 26, 184, 24, 12);
-    ctx.fill();
-    // ink sleeve with gold rune
-    ctx.fillStyle = INK;
-    ctx.fillRect(-36, -50, 72, 100);
-    ctx.strokeStyle = GOLD;
-    ctx.lineWidth = 2.5;
-    ctx.beginPath();
-    ctx.arc(0, -8, 18, 0, TAU);
-    ctx.moveTo(-14, 22);
-    ctx.lineTo(14, 22);
-    ctx.moveTo(0, -26);
-    ctx.lineTo(0, 10);
-    ctx.stroke();
-    this.eye(-58, -14, 7);
-    this.eye(58, -14, 7);
+    both('eraser', 0, 0, Math.sin(t * 0.8) * 0.12);
     ctx.restore();
   }
 
@@ -1052,72 +698,32 @@ export class ParchmentRenderer {
     for (const s of this.game.shots) {
       if (s.dead) continue;
       this.drawShotTrail(s);
+      const a = Math.atan2(s.vy, s.vx);
       if (s.friendly) {
         ctx.save();
         ctx.globalCompositeOperation = 'lighter';
-        const gr = ctx.createRadialGradient(s.x, s.y, 1, s.x, s.y, s.r * 3.2);
-        gr.addColorStop(0, s.fire ? 'rgba(255,200,90,0.9)' : 'rgba(255,215,120,0.9)');
+        const gr = ctx.createRadialGradient(s.x, s.y, 1, s.x, s.y, s.r * 3.4);
+        gr.addColorStop(0, s.fire ? 'rgba(255,180,80,0.85)' : 'rgba(255,215,120,0.8)');
         gr.addColorStop(1, 'rgba(217,119,6,0)');
         ctx.fillStyle = gr;
         ctx.beginPath();
-        ctx.arc(s.x, s.y, s.r * 3.2, 0, TAU);
+        ctx.arc(s.x, s.y, s.r * 3.4, 0, TAU);
         ctx.fill();
         ctx.restore();
-        ctx.fillStyle = s.fire ? '#f97316' : GOLD;
-        ctx.strokeStyle = INK;
-        ctx.lineWidth = 2;
-        ctx.beginPath();
-        ctx.arc(s.x, s.y, s.r, 0, TAU);
-        ctx.fill();
-        ctx.stroke();
-        ctx.fillStyle = '#fff7d6';
-        ctx.beginPath();
-        ctx.arc(s.x - 2, s.y - 2, s.r * 0.35, 0, TAU);
-        ctx.fill();
+        spr(ctx, 'orb', s.x, s.y, 0, s.r / 7, s.fire ? 1 : 0);
       } else if (s.style === 0) {
-        const a = Math.atan2(s.vy, s.vx);
-        ctx.save();
-        ctx.translate(s.x, s.y);
-        ctx.rotate(a);
-        ctx.fillStyle = '#d6c7ad';
-        ctx.strokeStyle = INK;
-        ctx.lineWidth = 2;
-        ctx.beginPath();
-        ctx.moveTo(s.r * 1.6, 0);
-        ctx.lineTo(0, s.r * 0.8);
-        ctx.lineTo(-s.r * 1.2, 0);
-        ctx.lineTo(0, -s.r * 0.8);
-        ctx.closePath();
-        ctx.fill();
-        ctx.stroke();
-        ctx.restore();
+        spr(ctx, 'shard', s.x, s.y, a, s.r / 8);
       } else {
         if (s.style === 1) {
           ctx.save();
           ctx.globalCompositeOperation = 'lighter';
-          ctx.fillStyle = 'rgba(249,115,22,0.35)';
+          ctx.fillStyle = 'rgba(249,115,22,0.32)';
           ctx.beginPath();
           ctx.arc(s.x, s.y, s.r * 2.4, 0, TAU);
           ctx.fill();
           ctx.restore();
         }
-        // red ink droplet, teardrop facing travel
-        const a = Math.atan2(s.vy, s.vx);
-        ctx.save();
-        ctx.translate(s.x, s.y);
-        ctx.rotate(a);
-        ctx.fillStyle = s.style === 1 ? '#f97316' : VERMILION;
-        ctx.beginPath();
-        ctx.moveTo(-s.r * 2.1, 0);
-        ctx.quadraticCurveTo(-s.r * 0.4, -s.r * 1.05, s.r, 0);
-        ctx.arc(0, 0, s.r, 0, Math.PI, false);
-        ctx.closePath();
-        ctx.fill();
-        ctx.fillStyle = s.style === 1 ? '#fde68a' : '#7f1d1d';
-        ctx.beginPath();
-        ctx.arc(1, 0, s.r * 0.45, 0, TAU);
-        ctx.fill();
-        ctx.restore();
+        spr(ctx, 'drop', s.x, s.y, a, s.r / 7.5, s.style === 1 ? 1 : 0);
       }
     }
   }
@@ -1159,11 +765,8 @@ export class ParchmentRenderer {
         ctx.lineTo(p.x - p.vx * 0.03, p.y - p.vy * 0.03);
         ctx.stroke();
       } else if (p.kind === 2) {
-        ctx.globalAlpha = k * 0.7;
-        ctx.fillStyle = p.color;
-        ctx.beginPath();
-        ctx.arc(p.x, p.y, p.size * (1.6 - k * 0.6), 0, TAU);
-        ctx.fill();
+        ctx.globalAlpha = k * 0.75 * colorAlpha(p.color);
+        spr(ctx, 'puff', p.x, p.y, p.rot, (p.size * (1.6 - k * 0.6)) / 9, Math.floor(p.rot * 10) % 3);
       } else if (p.kind === 4) {
         ctx.globalAlpha = Math.min(1, k * 2);
         ctx.fillStyle = p.color;
@@ -1330,12 +933,7 @@ export class ParchmentRenderer {
     ctx.globalAlpha = a;
     ctx.font = `700 ${h.kind === 'text' || h.kind === 'pylons' ? 22 : 30}px ${FONT_DISPLAY}`;
     const w = ctx.measureText(text).width;
-    ctx.fillStyle = 'rgba(250,244,230,0.9)';
-    roundRect(ctx, x - w / 2 - 18, y - 24, w + 36, sub ? 70 : 48, 10);
-    ctx.fill();
-    ctx.strokeStyle = 'rgba(146,96,40,0.6)';
-    ctx.lineWidth = 1.5;
-    ctx.stroke();
+    this.hudPanel(x - w / 2 - 18, y - 24, w + 36, sub ? 70 : 48);
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
     ctx.fillStyle = h.kind === 'pylons' ? COBALT : INK;
@@ -1350,22 +948,9 @@ export class ParchmentRenderer {
 
   private drawBrushIcon(x: number, y: number, a: number): void {
     const ctx = this.ctx;
-    ctx.save();
     ctx.globalAlpha = a;
-    ctx.translate(x, y);
-    ctx.rotate(-0.7);
-    ctx.fillStyle = '#7c2d12';
-    roundRect(ctx, -3, -44, 6, 30, 2);
-    ctx.fill();
-    ctx.fillStyle = GOLD;
-    ctx.fillRect(-4, -16, 8, 5);
-    ctx.fillStyle = INK;
-    ctx.beginPath();
-    ctx.moveTo(-4, -11);
-    ctx.quadraticCurveTo(-5, -2, 0, 4);
-    ctx.quadraticCurveTo(5, -2, 4, -11);
-    ctx.fill();
-    ctx.restore();
+    spr(ctx, 'brush', x, y + 2, -0.7);
+    ctx.globalAlpha = 1;
   }
 
   // ================================================================ screen fx
@@ -1405,23 +990,13 @@ export class ParchmentRenderer {
     // ---- top-left: lantern HP + chapter / wave
     const x = 30;
     const y = 30;
-    ctx.fillStyle = 'rgba(250,244,230,0.82)';
-    roundRect(ctx, x - 8, y - 8, 330, 70, 12);
-    ctx.fill();
-    ctx.strokeStyle = 'rgba(146,96,40,0.45)';
-    ctx.lineWidth = 1.5;
-    ctx.stroke();
+    this.hudPanel(x - 8, y - 8, 330, 70);
     // lantern icon
-    ctx.fillStyle = L.hp / L.max > 0.35 ? '#f59e0b' : VERMILION;
-    ctx.beginPath();
-    ctx.ellipse(x + 14, y + 16, 10, 12, 0, 0, TAU);
-    ctx.fill();
-    ctx.strokeStyle = INK;
-    ctx.lineWidth = 2;
-    ctx.stroke();
-    ctx.fillStyle = INK;
-    ctx.fillRect(x + 8, y + 1, 12, 4);
-    ctx.fillRect(x + 9, y + 27, 10, 3);
+    ctx.save();
+    ctx.translate(x + 14, y + 17);
+    ctx.scale(0.36, 0.36);
+    spr(ctx, 'lantern', 0, 0, 0, 1, L.hp / L.max > 0.35 ? 0 : 1);
+    ctx.restore();
     // brush-stroke hp bar
     const bw = 250;
     const ratio = clamp(L.hp / L.max, 0, 1);
@@ -1429,11 +1004,15 @@ export class ParchmentRenderer {
     roundRect(ctx, x + 36, y + 8, bw, 16, 8);
     ctx.fill();
     const hg = ctx.createLinearGradient(x + 36, 0, x + 36 + bw, 0);
-    hg.addColorStop(0, ratio > 0.35 ? '#b45309' : '#991b1b');
+    hg.addColorStop(0, ratio > 0.35 ? '#9a3412' : '#7f1d1d');
     hg.addColorStop(1, ratio > 0.35 ? '#f59e0b' : VERMILION);
     ctx.fillStyle = hg;
     if (ratio > 0) {
       roundRect(ctx, x + 36, y + 8, Math.max(16, bw * ratio), 16, 8);
+      ctx.fill();
+      // glossy top half
+      ctx.fillStyle = 'rgba(255,240,210,0.28)';
+      roundRect(ctx, x + 40, y + 10, Math.max(8, bw * ratio - 8), 5, 2.5);
       ctx.fill();
     }
     ctx.font = `700 14px ${FONT_BODY}`;
@@ -1451,11 +1030,7 @@ export class ParchmentRenderer {
 
     // ---- top-right: gold leaf (DOM buttons sit to its right)
     const gx = VIEW_W - 150;
-    ctx.fillStyle = 'rgba(250,244,230,0.82)';
-    roundRect(ctx, gx - 120, 22, 120, 44, 12);
-    ctx.fill();
-    ctx.strokeStyle = 'rgba(146,96,40,0.45)';
-    ctx.stroke();
+    this.hudPanel(gx - 120, 22, 120, 44);
     this.goldLeafIcon(gx - 98, 44, 11);
     ctx.font = `700 21px ${FONT_DISPLAY}`;
     ctx.fillStyle = '#92400e';
@@ -1472,12 +1047,10 @@ export class ParchmentRenderer {
     const ix = VIEW_W / 2 - iw / 2;
     const iy = 610;
     const ir = clamp(g.ink / g.inkMax, 0, 1);
-    ctx.fillStyle = 'rgba(250,244,230,0.85)';
-    roundRect(ctx, ix - 10, iy - 9, iw + 20, 26, 13);
+    this.hudPanel(ix - 10, iy - 9, iw + 20, 26, g.inkFlash > 0);
+    ctx.fillStyle = 'rgba(28,25,23,0.16)';
+    roundRect(ctx, ix, iy - 1, iw, 10, 5);
     ctx.fill();
-    ctx.strokeStyle = g.inkFlash > 0 ? VERMILION : 'rgba(146,96,40,0.5)';
-    ctx.lineWidth = g.inkFlash > 0 ? 2.5 : 1.5;
-    ctx.stroke();
     const col = g.selectedInk === 0 ? INK : g.selectedInk === 1 ? VERMILION : COBALT;
     const ig = ctx.createLinearGradient(ix, 0, ix + iw, 0);
     ig.addColorStop(0, col);
@@ -1485,6 +1058,9 @@ export class ParchmentRenderer {
     ctx.fillStyle = ig;
     if (ir > 0.01) {
       roundRect(ctx, ix, iy - 1, iw * ir, 10, 5);
+      ctx.fill();
+      ctx.fillStyle = 'rgba(255,255,255,0.22)';
+      roundRect(ctx, ix + 3, iy, Math.max(4, iw * ir - 6), 3, 1.5);
       ctx.fill();
     }
     // ink droplets ticks every 25
@@ -1503,12 +1079,7 @@ export class ParchmentRenderer {
       const w = 420;
       const bx = VIEW_W / 2 - w / 2;
       const by = 50;
-      ctx.fillStyle = 'rgba(250,244,230,0.72)';
-      roundRect(ctx, bx - 12, 18, w + 24, 50, 10);
-      ctx.fill();
-      ctx.strokeStyle = 'rgba(146,96,40,0.5)';
-      ctx.lineWidth = 1.5;
-      ctx.stroke();
+      this.hudPanel(bx - 12, 18, w + 24, 50);
       ctx.textAlign = 'center';
       ctx.textBaseline = 'middle';
       ctx.font = `700 17px ${FONT_DISPLAY}`;
@@ -1551,29 +1122,42 @@ export class ParchmentRenderer {
     }
   }
 
-  goldLeafIcon(x: number, y: number, r: number): void {
+  /** a mounted paper card: soft shadow, warm paper, ink border with a gold hairline inside */
+  private hudPanel(x: number, y: number, w: number, h: number, alarm = false): void {
     const ctx = this.ctx;
+    const r = Math.min(12, h / 2);
     ctx.save();
-    ctx.translate(x, y);
-    ctx.rotate(-0.5);
-    const gr = ctx.createLinearGradient(-r, -r, r, r);
-    gr.addColorStop(0, '#fde68a');
-    gr.addColorStop(0.5, '#D97706');
-    gr.addColorStop(1, '#fbbf24');
-    ctx.fillStyle = gr;
-    ctx.beginPath();
-    ctx.moveTo(0, -r);
-    ctx.quadraticCurveTo(r, -r * 0.2, 0, r);
-    ctx.quadraticCurveTo(-r, -r * 0.2, 0, -r);
+    ctx.shadowColor = 'rgba(60,35,10,0.28)';
+    ctx.shadowBlur = 8;
+    ctx.shadowOffsetY = 3;
+    const pg = ctx.createLinearGradient(0, y, 0, y + h);
+    pg.addColorStop(0, 'rgba(253,249,238,0.94)');
+    pg.addColorStop(1, 'rgba(240,228,203,0.94)');
+    ctx.fillStyle = pg;
+    roundRect(ctx, x, y, w, h, r);
     ctx.fill();
-    ctx.strokeStyle = '#92400e';
-    ctx.lineWidth = 1.2;
-    ctx.stroke();
-    ctx.beginPath();
-    ctx.moveTo(0, -r * 0.7);
-    ctx.lineTo(0, r * 0.8);
-    ctx.stroke();
     ctx.restore();
+    if (this.grain) {
+      ctx.globalAlpha = 0.5;
+      ctx.fillStyle = this.grain;
+      roundRect(ctx, x, y, w, h, r);
+      ctx.fill();
+      ctx.globalAlpha = 1;
+    }
+    ctx.strokeStyle = alarm ? VERMILION : 'rgba(40,28,18,0.78)';
+    ctx.lineWidth = alarm ? 2.6 : 1.8;
+    roundRect(ctx, x, y, w, h, r);
+    ctx.stroke();
+    if (h > 30) {
+      ctx.strokeStyle = 'rgba(200,140,40,0.55)';
+      ctx.lineWidth = 1;
+      roundRect(ctx, x + 3.5, y + 3.5, w - 7, h - 7, Math.max(2, r - 3));
+      ctx.stroke();
+    }
+  }
+
+  goldLeafIcon(x: number, y: number, r: number): void {
+    spr(this.ctx, 'leaf', x, y, 0, r / 11);
   }
 
   private drawBanner(b: Banner): void {
@@ -1583,34 +1167,47 @@ export class ParchmentRenderer {
     const y = 200;
     ctx.save();
     ctx.globalAlpha = a;
-    // brush swash behind the title
-    const sw = Math.min(1, b.t * 3.5);
-    ctx.strokeStyle = 'rgba(28,25,23,0.85)';
-    ctx.lineCap = 'round';
-    for (let i = 0; i < 3; i++) {
-      ctx.lineWidth = 46 - i * 12;
-      ctx.globalAlpha = a * (i === 0 ? 0.12 : i === 1 ? 0.18 : 0.9);
-      ctx.beginPath();
-      ctx.moveTo(VIEW_W / 2 - 260 * sw, y + 2 + i);
-      ctx.quadraticCurveTo(VIEW_W / 2, y - 10, VIEW_W / 2 + 260 * sw, y + 6 - i);
-      ctx.stroke();
-    }
-    ctx.globalAlpha = a;
+    // the swash is painted from left to right as the banner arrives
+    const sw = Math.min(1, b.t * 3.2);
+    ctx.save();
+    ctx.beginPath();
+    ctx.rect(VIEW_W / 2 - 290, y - 60, 580 * sw, 120);
+    ctx.clip();
+    spr(ctx, 'swash', VIEW_W / 2, y + 2, 0, 1.02);
+    ctx.restore();
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
     ctx.font = `900 34px ${FONT_DISPLAY}`;
-    ctx.fillStyle = '#F5EFE0';
+    ctx.fillStyle = 'rgba(0,0,0,0.35)';
+    ctx.fillText(b.text, VIEW_W / 2, y + 4);
+    const tg = ctx.createLinearGradient(0, y - 16, 0, y + 18);
+    tg.addColorStop(0, '#fff6dc');
+    tg.addColorStop(0.55, '#f6e2b0');
+    tg.addColorStop(1, '#e0b25e');
+    ctx.fillStyle = tg;
     ctx.fillText(b.text, VIEW_W / 2, y + 2);
     if (b.sub) {
       ctx.font = `700 19px ${FONT_DISPLAY}`;
       ctx.lineWidth = 4;
-      ctx.strokeStyle = 'rgba(250,244,230,0.9)';
-      ctx.strokeText(b.sub, VIEW_W / 2, y + 44);
+      ctx.strokeStyle = 'rgba(250,244,230,0.92)';
+      ctx.strokeText(b.sub, VIEW_W / 2, y + 48);
       ctx.fillStyle = b.color === INK ? '#92400e' : b.color;
-      ctx.fillText(b.sub, VIEW_W / 2, y + 44);
+      ctx.fillText(b.sub, VIEW_W / 2, y + 48);
     }
     ctx.restore();
   }
+}
+
+const alphaCache = new Map<string, number>();
+/** the alpha of an rgba() colour string (1 for anything else) */
+function colorAlpha(c: string): number {
+  let a = alphaCache.get(c);
+  if (a === undefined) {
+    const m = /rgba\([^)]*,\s*([\d.]+)\s*\)/.exec(c);
+    a = m ? parseFloat(m[1]) : 1;
+    alphaCache.set(c, a);
+  }
+  return a;
 }
 
 const PAPER = [242, 234, 216];

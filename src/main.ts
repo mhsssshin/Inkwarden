@@ -7,6 +7,7 @@ import { setLocale } from './game/data/locales';
 import { Game } from './game/Game';
 import type { InkType } from './game/types';
 import { CrazyGamesAdapter } from './sdk/CrazyGamesAdapter';
+import { art, loadArt } from './ui/Art';
 import { ParchmentRenderer } from './ui/ParchmentRenderer';
 import { ScriptoriumUI } from './ui/ScriptoriumUI';
 
@@ -30,6 +31,8 @@ async function boot(): Promise<void> {
   sdk.loadingStart();
   setLocale(params.get('lang') ?? sdk.locale);
 
+  // the painted art is needed by the first frame
+  await loadArt();
   const save = new SaveManager(sdk);
   save.load();
   const audio = new AudioManager();
@@ -90,6 +93,7 @@ async function boot(): Promise<void> {
       game,
       ui,
       renderer,
+      art,
       state: () => game.debugState(),
       setGold: (n: number) => {
         save.data.gold = n;
