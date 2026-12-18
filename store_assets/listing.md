@@ -43,6 +43,7 @@ Action (secondary: Casual)
 - Covers: `cover_landscape_1920x1080.png`, `cover_square_800x800.png`, `cover_portrait_800x1200.png` — the title only, no subtitle or other copy (CrazyGames: nothing but the title on a cover).
 - Preview videos: `preview_landscape_1920x1080.mp4`, `preview_portrait_1080x1620.mp4` — 19.9 s, no audio, H.264 `yuv420p` limited range (`-color_range tv`). The WebCodecs recorder writes full-range `yuvj420p`, so after `npm run store_assets` re-encode both files:
   `ffmpeg -i <clip>.mp4 -vf "scale=in_range=full:out_range=tv,format=yuv420p" -c:v libx264 -preset slow -crf 16 -pix_fmt yuv420p -color_range tv -r 30 -an -movflags +faststart <out>.mp4`
+  (do not pass `-colorspace`: ffmpeg then keeps the source's bt709/sRGB tags, and a wrong matrix shifts every colour)
 
 ## Submission settings to choose
 - Progress save: **Yes, using the Data module of the CrazyGames SDK** (enable the Data module in the developer portal). One JSON save under the key `inkwarden_save_v1` via `SDK.data` (localStorage fallback outside the portal): cleared chapters, stars, gold, upgrade levels, brushes, Endless best, settings. Corrupted or tampered saves are sanitized on load.
